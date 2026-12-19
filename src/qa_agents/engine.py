@@ -12,7 +12,7 @@ from .agents.supervisor import Supervisor
 from .agents.verifier import VERIFIER_VERSION, Verifier
 from .llm.openai_client import OBSERVATION_PROMPT_VERSION
 from .mock_contracts import mock_goal
-from .utils.schemas import LogRecord, Plan
+from .utils.schemas import LogRecord, Plan, PlanStep, Verification
 
 MAX_LLM_STEPS = 15
 
@@ -50,241 +50,229 @@ def run_journey(
     if max_replans < 0:
         raise ValueError("max_replans must be non-negative")
     run_started_at = time.perf_counter() if started_at is None else started_at
-    planner = planner or Planner(cache_path=None)
-    verifier = Verifier(goal)
-    supervisor = Supervisor()
-    plan_from_observation = planner.recovery_plan
-    if android_task is not None:
-        from .envs.android_world_env import BLUETOOTH_ROUTE, WIFI_ROUTE
-        route = WIFI_ROUTE if android_task == "settings_wifi" else BLUETOOTH_ROUTE
-        plan_from_observation = partial(planner.recovery_plan, route=route)
-        planner.last_plan_source = "android_rule"
+    journey = _Journey(goal, executor, planner or Planner(cache_path=None), android_task,
+                   max_replans, capture_frame, timestamp_ms, run_started_at)
+    return journey.run(from_observation, build_id)
 
-    role_seconds = dict.fromkeys(("planner", "executor", "verifier", "supervisor"), 0.0)
-    role_calls = dict.fromkeys(role_seconds, 0)
 
-    def call_role(role, method, *args):
-        started_at = time.perf_counter()
+class _Journey:
+    """Own the mutable state of one run, including its ordered evidence."""
+
+    def __init__(self, goal, executor, planner, android_task, max_replans, capture_frame,
+                 timestamp_ms, started_at):
+        self.goal = goal
+        self.executor = executor
+        self.planner = planner
+        self.verifier = Verifier(goal)
+        self.supervisor = Supervisor()
+        self.android_task = android_task
+        self.max_replans = max_replans
+        self.capture_frame = capture_frame
+        self.timestamp_ms = timestamp_ms
+        self.started_at = started_at
+        self.plan_from_observation = planner.recovery_plan
+        if android_task is not None:
+            from .envs.android_world_env import BLUETOOTH_ROUTE, WIFI_ROUTE
+            route = WIFI_ROUTE if android_task == "settings_wifi" else BLUETOOTH_ROUTE
+            self.plan_from_observation = partial(planner.recovery_plan, route=route)
+            planner.last_plan_source = "android_rule"
+
+        self.role_seconds = dict.fromkeys(("planner", "executor", "verifier", "supervisor"), 0.0)
+        self.role_calls = dict.fromkeys(self.role_seconds, 0)
+        self.events = []
+        self.history = []
+        self.rows = []
+        self.interactive = planner.use_llm
+        self.model_active = planner.use_llm
+        self.used_model = False
+        self.replans = 0
+        self.verified = None
+
+    def call_role(self, role, method, *args):
+        start = time.perf_counter()
         try:
             return method(*args)
         finally:
-            role_seconds[role] += time.perf_counter() - started_at
-            role_calls[role] += 1
+            self.role_seconds[role] += time.perf_counter() - start
+            self.role_calls[role] += 1
 
-    # Live planning is observation-driven and deliberately bypasses the
-    # goal-only cache in both environments.
-    interactive = planner.use_llm
-    unsupported_goal = android_task is None and mock_goal(goal) is None
-    if interactive or unsupported_goal:
-        plan = Plan(goal=goal, steps=[])
-    elif android_task is not None or from_observation:
-        plan = call_role("planner", plan_from_observation, goal, executor.obs, [])
-    else:
-        plan = call_role("planner", planner.plan, goal)
-    if unsupported_goal:
-        planner.last_plan_source = "unsupported_goal"
-    elif interactive:
-        planner.last_plan_source = "llm"
+    def record(self, event, payload):
+        entry = LogRecord(event=event, payload=payload).model_dump()
+        self.events.append(entry)
+        return entry["payload"]
 
-    def frame_evidence(index: int, attempt: int) -> dict:
-        if capture_frame is None:
+    def record_calls(self, *, clear=True):
+        for client in self.clients:
+            for call in client.calls:
+                self.record("llm", call)
+            if clear:
+                client.calls.clear()
+
+    def frame(self):
+        if self.capture_frame is None:
             return {}
         try:
-            return {"frame": capture_frame(index, attempt)}
+            return {"frame": self.capture_frame(len(self.history), self.replans)}
         except Exception as error:
-            # Keep device capture errors visible without publishing local paths.
             return {"frame_error": type(error).__name__}
 
-    # Run metadata
-    log_records = []
-    llm_clients = [client for client in (planner.llm, supervisor.llm) if client]
-    metadata = {
-        "environment": "android" if android_task is not None else "mock",
-        "llm_enabled": planner.use_llm,
-        "build_id": build_id,
-        "verifier_version": VERIFIER_VERSION,
-        "max_replans": max_replans,
-        **frame_evidence(0, 0),
-        "clients": [client.metadata() for client in llm_clients],
-    }
-    if android_task is None:
-        metadata["mock_initial_state"] = {"screen": executor.obs.screen, **executor.obs.info}
-        metadata["mock_initial_ui_tree"] = executor.obs.ui_tree
-    else:
-        metadata["android_task"] = android_task
-        metadata["android_initial_state"] = executor.obs.model_dump()
-    if interactive:
-        metadata["planner_prompt_version"] = OBSERVATION_PROMPT_VERSION
-        metadata["max_llm_steps"] = MAX_LLM_STEPS
-    log_records.append(LogRecord(event="run_metadata", payload=metadata).model_dump())
-    plan_record = LogRecord(event="plan", payload={
-        **plan.model_dump(),
-        "source": planner.last_plan_source,
-    }).model_dump()
-    log_records.append(plan_record)
-    for client in llm_clients:
-        for call in client.calls:
-            log_records.append(LogRecord(event="llm", payload=call).model_dump())
-        client.calls.clear()
-    finish_reason = "Goal is not supported by the mock environment" if unsupported_goal else None
-    failure_status = "failed"
-    final_verify_pass = None
-    replan_count = 0
+    def start_trace(self, plan, build_id):
+        self.clients = [client for client in (self.planner.llm, self.supervisor.llm) if client]
+        metadata = {
+            "environment": "android" if self.android_task is not None else "mock",
+            "llm_enabled": self.planner.use_llm,
+            "build_id": build_id,
+            "verifier_version": VERIFIER_VERSION,
+            "max_replans": self.max_replans,
+            **self.frame(),
+            "clients": [client.metadata() for client in self.clients],
+        }
+        obs = self.executor.obs
+        if self.android_task is None:
+            metadata["mock_initial_state"] = {"screen": obs.screen, **obs.info}
+            metadata["mock_initial_ui_tree"] = obs.ui_tree
+        else:
+            metadata["android_task"] = self.android_task
+            metadata["android_initial_state"] = obs.model_dump()
+        if self.interactive:
+            metadata["planner_prompt_version"] = OBSERVATION_PROMPT_VERSION
+            metadata["max_llm_steps"] = MAX_LLM_STEPS
+        self.record("run_metadata", metadata)
+        self.plan_record = self.record("plan", {**plan.model_dump(), "source": self.planner.last_plan_source})
+        self.record_calls()
 
-    steps_summary = []
-    history = []
-    action_count = 0
-    fallback_used = False
-    llm_actions = 0
+    def initial_plan(self, from_observation):
+        if self.android_task is None and mock_goal(self.goal) is None:
+            self.planner.last_plan_source = "unsupported_goal"
+            return None
+        if self.interactive:
+            self.planner.last_plan_source = "llm"
+            return Plan(goal=self.goal, steps=[])
+        if self.android_task is not None or from_observation:
+            return self.call_role("planner", self.plan_from_observation, self.goal, self.executor.obs, [])
+        return self.call_role("planner", self.planner.plan, self.goal)
 
-    active_plan = None if unsupported_goal else plan
-    while active_plan is not None:
-        if interactive and not fallback_used:
-            if action_count >= MAX_LLM_STEPS:
-                finish_reason = f"LLM step budget exhausted after {MAX_LLM_STEPS} steps"
+    def model_step(self) -> PlanStep | None:
+        history = self.history
+        for _ in range(2):
+            step = self.call_role("planner", self.planner.plan_next, self.goal, self.executor.obs, history)
+            reason = self.planner.last_action_rejection
+            if step is not None or not reason.startswith("Action unavailable"):
                 break
-            next_step = call_role("planner", planner.plan_next, goal, executor.obs, history)
-            if next_step is None and planner.last_action_rejection.startswith("Action unavailable"):
-                reason = planner.last_action_rejection
-                log_records.append(LogRecord(event="plan_rejection", payload={"reason": reason}).model_dump())
-                next_step = call_role("planner", planner.plan_next, goal, executor.obs, history + [{"feedback": reason}])
-                if next_step is None and planner.last_action_rejection.startswith("Action unavailable"):
-                    log_records.append(LogRecord(event="plan_rejection", payload={
-                        "reason": planner.last_action_rejection,
-                    }).model_dump())
-            for client in llm_clients:
-                for call in client.calls:
-                    log_records.append(LogRecord(event="llm", payload=call).model_dump())
-                client.calls.clear()
-            if next_step is None:
-                fallback_used = True
-                planner.last_plan_source = "rule_fallback_invalid_or_unavailable"
-                plan_record["payload"]["source"] = "llm_with_rule_fallback" if llm_actions else planner.last_plan_source
-                log_records.append(LogRecord(event="plan_fallback", payload={"reason": planner.last_action_rejection or "Model action invalid or unavailable; using rule fallback"}).model_dump())
-                active_plan = call_role("planner", plan_from_observation, goal, executor.obs, history)
-                for index, step in enumerate(active_plan.steps, start=action_count + 1):
-                    step.id = index
-                plan_record["payload"]["steps"].extend(step.model_dump() for step in active_plan.steps)
-            else:
-                llm_actions += 1
-                next_step.id = action_count + 1
-                plan_record["payload"]["steps"].append(next_step.model_dump())
-                active_plan = Plan(goal=goal, steps=[next_step])
-        log_records.append(LogRecord(event="agent_message", payload={
-            "from": "planner", "to": "executor", "kind": "plan", "plan_source": planner.last_plan_source,
-        }).model_dump())
-        should_replan = False
+            self.record("plan_rejection", {"reason": reason})
+            history = self.history + [{"feedback": reason}]
+        self.record_calls()
+        return step
 
-        for step in active_plan.steps:
-            action_count += 1
-            started_ms = timestamp_ms()
-            previous_info = executor.obs.info
-            previous_toggles = executor.obs.ui_tree.get("toggles", {})
-            res = call_role("executor", executor.execute, step.intent, step.target, step.params)
-            history.append({"intent": step.intent, "target": step.target, "params": step.params,
-                            "ok": res.ok, "message": res.message, "observation": res.observation.model_dump(),
-                            "previous_info": previous_info, "previous_toggles": previous_toggles})
-            log_records.append(LogRecord(event="action", payload={
-                "step_id": step.id,
-                "action_id": action_count,
-                "started_ms": started_ms,
-                "observed_ms": timestamp_ms(),
-                "planner_source": planner.last_plan_source,
-                "attempt": replan_count,
-                **frame_evidence(action_count, replan_count),
-                "intent": step.intent,
-                "target": step.target,
-                "params": step.params,
-                "ok": res.ok,
-                "message": res.message,
-                "observation": res.observation.model_dump()
-            }).model_dump())
-            log_records.append(LogRecord(event="agent_message", payload={
-                "from": "executor", "to": "verifier", "kind": "action_result", "step_id": step.id,
-            }).model_dump())
+    def remaining_rules(self, source) -> Plan:
+        plan = self.call_role("planner", self.plan_from_observation, self.goal, self.executor.obs, self.history)
+        count = len(self.history)
+        for index, step in enumerate(plan.steps, count + 1):
+            step.id = index
+        # Keep the executed prefix even when a recovery replaces a pending plan.
+        self.plan_record["steps"][count:] = [step.model_dump() for step in plan.steps]
+        self.planner.last_plan_source = source
+        if self.interactive:
+            self.plan_record["source"] = "llm_with_rule_fallback" if self.used_model else source
+            self.model_active = False
+        return plan
 
-            ver = call_role("verifier", verifier.verify_result, step, res, history)
-            log_records.append(LogRecord(event="verify", payload={
-                "step_id": step.id,
-                "action_id": action_count,
-                **ver.model_dump(),
-            }).model_dump())
-            log_records.append(LogRecord(event="agent_message", payload={
-                "from": "verifier", "to": "supervisor", "kind": "verification", "step_id": step.id,
-            }).model_dump())
+    def next_plan(self) -> Plan:
+        step = self.model_step()
+        if step is None:
+            reason = self.planner.last_action_rejection or "Model action invalid or unavailable; using rule fallback"
+            self.record("plan_fallback", {"reason": reason})
+            self.planner.last_plan_source = "rule_fallback_invalid_or_unavailable"
+            return self.remaining_rules(self.planner.last_plan_source)
+        self.used_model = True
+        step.id = len(self.history) + 1
+        self.plan_record["steps"].append(step.model_dump())
+        return Plan(goal=self.goal, steps=[step])
 
-            steps_summary.append({
-                "id": step.id,
-                "intent": step.intent,
-                "target": step.target or "",
-                "action_ok": res.ok,
-                "action_msg": res.message,
-                "verify_status": ver.status,
-                "verify_reason": ver.reason
+    def recover(self, reason) -> Plan:
+        self.replans += 1
+        self.record("replan", {"attempt": self.replans, "reason": reason})
+        self.record("agent_message", {
+            "from": "supervisor", "to": "planner", "kind": "replan_request", "reason": reason,
+        })
+        return self.remaining_rules("rule_replan")
+
+    def execute(self, step: PlanStep) -> Verification:
+        started_ms = self.timestamp_ms()
+        previous_info = self.executor.obs.info
+        toggles = self.executor.obs.ui_tree.get("toggles", {})
+        result = self.call_role("executor", self.executor.execute, step.intent, step.target, step.params)
+        action = {
+            "intent": step.intent, "target": step.target, "params": step.params,
+            "ok": result.ok, "message": result.message, "observation": result.observation.model_dump(),
+        }
+        self.history.append({**action, "previous_info": previous_info, "previous_toggles": toggles})
+        ids = {"step_id": step.id, "action_id": len(self.history)}
+        self.record("action", {
+            **ids, "started_ms": started_ms, "observed_ms": self.timestamp_ms(),
+            "planner_source": self.planner.last_plan_source, "attempt": self.replans,
+            **self.frame(), **action,
+        })
+        self.record("agent_message", {
+            "from": "executor", "to": "verifier", "kind": "action_result", "step_id": step.id,
+        })
+        check = self.call_role("verifier", self.verifier.verify_result, step, result, self.history)
+        self.record("verify", {**ids, **check.model_dump()})
+        self.record("agent_message", {
+            "from": "verifier", "to": "supervisor", "kind": "verification", "step_id": step.id,
+        })
+        self.rows.append(
+            f"| {step.id} | {step.intent} | {step.target or ''} | {'✅' if result.ok else '❌'} "
+            f"| {check.status} | {check.reason} |"
+        )
+        if step.intent == "verify":
+            self.verified = check.passed
+        return check
+
+    def run(self, from_observation, build_id) -> RunResult:
+        plan = self.initial_plan(from_observation)
+        self.start_trace(plan or Plan(goal=self.goal, steps=[]), build_id)
+        if plan is None:
+            return self.finish("failed", "Goal is not supported by the mock environment")
+
+        while True:
+            if self.model_active:
+                if len(self.history) >= MAX_LLM_STEPS:
+                    return self.finish("failed", f"LLM step budget exhausted after {MAX_LLM_STEPS} steps")
+                plan = self.next_plan()
+            self.record("agent_message", {
+                "from": "planner", "to": "executor", "kind": "plan", "plan_source": self.planner.last_plan_source,
             })
+            for step in plan.steps:
+                check = self.execute(step)
+                decision = self.call_role("supervisor", self.supervisor.recovery_decision,
+                                          check, self.max_replans - self.replans)
+                if decision == "fail":
+                    reason = f"Recovery budget exhausted. {check.reason}" if check.need_replan else check.reason
+                    return self.finish(check.status, reason)
+                if decision == "replan":
+                    plan = self.recover(check.reason)
+                    break
+            else:
+                if self.model_active and self.verified is None:
+                    continue
+                if self.verified is not True:
+                    return self.finish("failed", "Run finished without successful goal verification")
+                return self.finish("passed", None)
 
-            if step.intent == "verify":
-                final_verify_pass = ver.passed
-
-            decision = call_role("supervisor", supervisor.recovery_decision, ver, max_replans - replan_count)
-            if decision == "fail":
-                failure_status = ver.status
-                finish_reason = f"Recovery budget exhausted. {ver.reason}" if ver.need_replan else ver.reason
-                break
-            if decision == "replan":
-                reason = ver.reason
-                replan_count += 1
-                log_records.append(LogRecord(event="replan", payload={"attempt": replan_count, "reason": reason}).model_dump())
-                log_records.append(LogRecord(event="agent_message", payload={
-                    "from": "supervisor", "to": "planner", "kind": "replan_request", "reason": reason,
-                }).model_dump())
-                active_plan = call_role("planner", plan_from_observation, goal, executor.obs, history)
-                for index, pending_step in enumerate(active_plan.steps, start=action_count + 1):
-                    pending_step.id = index
-                # A new plan replaces all steps after the failed action.
-                plan_record["payload"]["steps"][action_count:] = [
-                    pending_step.model_dump() for pending_step in active_plan.steps
-                ]
-                planner.last_plan_source = "rule_replan"
-                if interactive:
-                    fallback_used = True
-                    plan_record["payload"]["source"] = "llm_with_rule_fallback" if llm_actions else "rule_replan"
-                should_replan = True
-                break
-
-        if finish_reason is not None:
-            break
-        if should_replan:
-            continue
-        if interactive and not fallback_used and final_verify_pass is None:
-            continue
-        active_plan = None
-
-    if finish_reason is None and final_verify_pass is not True:
-        finish_reason = "Run finished without successful goal verification"
-    status = failure_status if finish_reason is not None else "passed"
-    log_records.append(LogRecord(event="finish", payload={"status": status, "reason": finish_reason}).model_dump())
-
-    # Supervisor report and step table
-    report = call_role("supervisor", supervisor.summarize, goal, log_records)
-    if android_task is not None:
-        report = "Run environment — AndroidWorld emulator\n\n" + report
-    header = "| Step | Intent | Target | Action OK | Verify | Reason |\n|---:|---|---|:---:|:---:|---|\n"
-    rows = "\n".join([
-        f"| {s['id']} | {s['intent']} | {s['target']} | {'✅' if s['action_ok'] else '❌'} | {s['verify_status']} | {s['verify_reason']} |"
-        for s in steps_summary
-    ])
-    report_full = report + "\n\n### Step Summary\n\n" + header + rows + f"\n\n**Final status:** {status}\n"
-
-    for client in llm_clients:
-        for call in client.calls:
-            log_records.append(LogRecord(event="llm", payload=call).model_dump())
-
-    log_records.append(LogRecord(event="run_metrics", payload={
-        "end_to_end_latency_ms": round((time.perf_counter() - run_started_at) * 1000, 2),
-        "role_processing_ms": {role: round(seconds * 1000, 2) for role, seconds in role_seconds.items()},
-        "role_call_counts": role_calls,
-        "replan_count": replan_count,
-        "agent_message_count": sum(record["event"] == "agent_message" for record in log_records),
-    }).model_dump())
-    return RunResult(status, log_records, report_full)
+    def finish(self, status, reason) -> RunResult:
+        self.record("finish", {"status": status, "reason": reason})
+        report = self.call_role("supervisor", self.supervisor.summarize, self.goal, self.events)
+        if self.android_task is not None:
+            report = "Run environment — AndroidWorld emulator\n\n" + report
+        header = "| Step | Intent | Target | Action OK | Verify | Reason |\n|---:|---|---|:---:|:---:|---|\n"
+        report += "\n\n### Step Summary\n\n" + header + "\n".join(self.rows) + f"\n\n**Final status:** {status}\n"
+        self.record_calls(clear=False)
+        self.record("run_metrics", {
+            "end_to_end_latency_ms": round((time.perf_counter() - self.started_at) * 1000, 2),
+            "role_processing_ms": {role: round(seconds * 1000, 2) for role, seconds in self.role_seconds.items()},
+            "role_call_counts": self.role_calls,
+            "replan_count": self.replans,
+            "agent_message_count": sum(record["event"] == "agent_message" for record in self.events),
+        })
+        return RunResult(status, self.events, report)

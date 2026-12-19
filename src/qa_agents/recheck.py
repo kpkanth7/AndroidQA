@@ -9,6 +9,55 @@ from .agents.verifier import VERIFIER_VERSION, Verifier
 from .utils.schemas import ActionResult, PlanStep
 
 
+def _validate_recovery(events, metadata):
+    """Check the original supervisor's evidence independently of today's verdict."""
+    # Early traces predate action IDs, per-action attempts and an explicit budget.
+    legacy = "verifier_version" not in metadata and not any(
+        e["event"] == "action" and ("action_id" in e["payload"] or "attempt" in e["payload"])
+        for e in events
+    )
+    budget = metadata.get("max_replans", 1 if legacy else None)
+    if type(budget) is not int or budget < 0:
+        raise ValueError("Invalid recovery budget")
+    attempts = 0
+    last_check = None
+    awaiting_retry = False
+    counts = []
+    for event in events:
+        kind, row = event["event"], event["payload"]
+        if kind == "action":
+            attempt = row.get("attempt", attempts if legacy else None)
+            if type(attempt) is not int or attempt != attempts:
+                raise ValueError("Action does not match recovery attempt")
+            if last_check and (last_check.get("need_replan") is True
+                               or last_check.get("status") in ("failed", "inconclusive")):
+                raise ValueError("Action after failed check without recovery")
+            last_check = None
+            awaiting_retry = False
+        elif kind == "verify":
+            last_check = row
+        elif kind == "replan":
+            if (not last_check or last_check.get("passed") is not False
+                    or last_check.get("status", "failed" if legacy else None) != "failed"
+                    or last_check.get("need_replan") is not True):
+                raise ValueError("Recovery requires a preceding recoverable failure")
+            reason = row.get("reason")
+            if not isinstance(reason, str) or not reason.strip() or reason != last_check.get("reason"):
+                raise ValueError("Recovery reason does not match failure")
+            attempts += 1
+            if type(row.get("attempt")) is not int or row["attempt"] != attempts or attempts > budget:
+                raise ValueError("Invalid or over-budget recovery attempt")
+            last_check = None
+            awaiting_retry = True
+        elif kind == "run_metrics":
+            counts.append(row.get("replan_count"))
+        elif kind == "finish" and awaiting_retry:
+            raise ValueError("Recovery missing its next action")
+    if not legacy or counts:
+        if len(counts) != 1 or type(counts[0]) is not int or counts[0] != attempts:
+            raise ValueError("Recovery count does not match recorded metrics")
+
+
 def recheck(events: list[dict]) -> dict:
     def one(name):
         rows = [event["payload"] for event in events if event["event"] == name]
@@ -54,7 +103,8 @@ def recheck(events: list[dict]) -> dict:
             pending = row
             current = verifier.verify_result(step, result, history)
             # A failed check can only be superseded by an actual recorded recovery.
-            if checks and checks[-1]["current"]["status"] == "failed" and not recovered:
+            if checks and checks[-1]["current"]["status"] == "failed" and (
+                    not recovered or not checks[-1]["current"]["need_replan"]):
                 unresolved = True
             recovered = False
         elif kind == "verify":
@@ -66,6 +116,7 @@ def recheck(events: list[dict]) -> dict:
             pending = None
     if pending is not None:
         raise ValueError("Incomplete action evidence")
+    _validate_recovery(events, metadata)
     if any(c["current"]["status"] == "inconclusive" for c in checks):
         status = "inconclusive"
     elif unresolved:

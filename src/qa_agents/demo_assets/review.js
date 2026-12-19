@@ -15,18 +15,38 @@
     }
   });
 
-  const cover = document.querySelector('.cover img');
+  const cover = element('img');
+  cover.width = 1080;
+  cover.height = 2400;
+  cover.loading = 'lazy';
+  document.querySelector('.cover .device').append(cover);
   function missingCover() {
     cover.closest('.device').hidden = true;
     document.querySelector('.cover figcaption').textContent = 'Screenshot unavailable. Select a case to inspect the recorded values.';
   }
   cover.onerror = missingCover;
-  if (cover.complete && !cover.naturalWidth) missingCover();
-  const cases = {defect: 'The cart is $4.99 short', healthy: 'The updated cart adds up'};
+  const recording = json('/cart-defect.json').then(data => {
+    const f = cartFacts(data);
+    const frame = data.runs.candidate.frames[data.runs.candidate.steps[1].frame];
+    cover.src = '/' + frame.image;
+    cover.alt = 'Jetsnack cart with ' + f.to + ' × ' + f.product + ' and a ' + f.observed + ' subtotal';
+    $('intro-copy').textContent = 'I built AndroidQA to catch bugs after Android apps change. In this recording, a renamed button broke the original test. AndroidQA found the button, added one more ' + f.product + ' and caught a subtotal that was ' + f.gap + '.';
+    const box = document.querySelector('.callout');
+    const [expected, observed, difference] = box.querySelectorAll('b');
+    expected.textContent = f.expected;
+    observed.textContent = f.observed;
+    difference.textContent = f.gap;
+    box.hidden = false;
+    return data;
+  }).catch(() => {
+    missingCover();
+    $('intro-copy').textContent = 'Cart recording unavailable. Reload to retry or compare the passing case.';
+    return null;
+  });
+  const cases = {defect: 'Pricing defect', healthy: 'Passing cart'};
   const stages = [...$('sequence').children];
   const builds = [...$('builds').children];
   const narrow = matchMedia('(max-width: 880px)');
-  const money = cents => '$' + (cents / 100).toFixed(2);
   let trace, scenario, step, view = 1, version = 0;
   const final = run => run.steps[1].observed.subtotal_cents;
   const selected = (items, index) => items.forEach((b, i) => b.setAttribute('aria-pressed', i === index));
@@ -68,16 +88,16 @@
   }
 
   function frameKey(role) {
-    if (step >= 3) return 'after-1';
-    return step === 2 && role === 'candidate' ? 'replacement' : 'before';
+    if (step === 2 && role === 'candidate') return 'replacement';
+    return trace.runs[role].steps[step >= 3 ? 1 : 0].frame;
   }
 
   const anchors = ['1','locate','2','quantity','3']; // Preserve previously shared links.
   const last = anchors.length - 1;
-  const events = [
+  const events = f => [
     ['Read the cart', 'The runner reads Android accessibility labels and records the screen. The test fixture defines the products, quantities and unit prices.', 'envs/jetsnack.py'],
-    ['Detect a missing selector', 'The plus icon looks the same, but its label changed from “Increase” to “Add one”. An exact match stops here.', 'run_cart.py'],
-    ['Recover safely', 'GPT-6 Luna proposed the only permitted label. The runner checked that the item, position and cart were unchanged before tapping once.', 'cart_recovery.py'],
+    ['Detect a missing selector', 'The plus icon looks the same, but its label changed from “' + f.original + '” to “' + f.replacement + '”. An exact match stops here.', 'run_cart.py'],
+    ['Recover safely', f.model + ' proposed the only permitted label. The runner checked that the item, position and cart were unchanged before tapping once.', 'cart_recovery.py'],
     ['Verify independently', 'The verifier checks product identity, unit prices and quantity, then compares the displayed subtotal with the sum computed from the fixture.', 'cart.py'],
     ['Reproduce the difference', 'The report compares the same checkpoint on two builds and a repeat of the candidate. Missing evidence produces an inconclusive result.', 'regression.py']
   ];
@@ -95,7 +115,12 @@
   }
   pipeline.forEach((button, i) => button.onclick = async () => {
     selected(pipeline, i);
-    const [title, description, source] = events[i];
+    const data = await recording;
+    if (!data) {
+      $('stage-info').textContent = 'Recording unavailable. Reload to retry.';
+      return;
+    }
+    const [title, description, source] = events(cartFacts(data))[i];
     const info = $('stage-info');
     info.replaceChildren(element('h3',title), element('p',description), element('code', 'src/qa_agents/' + source));
     const example = element('div');
@@ -104,10 +129,7 @@
     link.href = '#defect/' + anchors[i === 3 ? last : i];
     example.append(link);
     if (i === 3) {
-      try {
-        const data = await json('/cart-defect.json');
-        example.prepend(math(data.runs.candidate.steps[1].expected.items));
-      } catch { example.prepend(element('p','Calculation unavailable. Reload to retry.')); }
+      example.prepend(math(data.runs.candidate.steps[1].expected.items));
     }
   });
   pipeline[3].click();
@@ -127,46 +149,47 @@
 
   function renderStep() {
     selected(stages, step);
-    $('context').textContent = step === last
-      ? 'Compare the two cart totals. Open Inspect evidence to see the price of each item and how the test adds them up.'
-      : 'Follow the recorded test in two versions of Jetsnack. Select Play guide or use Next to go one step at a time.';
     const {baseline, candidate} = trace.runs;
     const after = step >= 3;
     const result = candidate.steps[after ? 1 : 0];
     const failed = candidate.status === 'failed';
     const expected = money(result.expected.subtotal_cents);
     const actual = money(result.observed.subtotal_cents);
-    const delta = money(result.expected.subtotal_cents - result.observed.subtotal_cents);
-    const label = candidate.selector.replacement;
+    const delta = money(Math.abs(result.expected.subtotal_cents - result.observed.subtotal_cents));
+    const f = cartFacts(trace);
+    const label = f.replacement;
     const narrative = [
-      ['Start with two Gingerbread items', 'Both versions start at $54.44. One more Gingerbread costs $4.99, so the new subtotal should be $59.43 before shipping.'],
-      ['The plus button has a new name', 'The icon looks identical. Android now calls it “Add one”, so a test looking for “Increase” gets stuck.'],
-      ['Find the right button and tap once', 'GPT-6 Luna suggested “Add one”. AndroidQA checked the item, button position and cart again before tapping.'],
-      ['Both carts now show three', 'The tap worked in both versions. Now check whether the subtotal went up by $4.99.'],
-      failed ? ['The cart is missing ' + delta, 'The update counted three items but charged for two. AndroidQA repeated the test and caught the same error.']
-        : ['The update passed every check', 'The correct subtotal appeared in both trials. The original test still holds after the label change.']
+      ['Start with ' + f.from + ' × ' + f.product, 'The cart starts at ' + f.start + '. One more costs ' + f.unit + ', so the subtotal should reach ' + f.expected + ' before shipping.'],
+      ['The plus button has a new name', 'Android now calls it “' + label + '”, so a test looking for “' + f.original + '” gets stuck.'],
+      ['Find the right button and tap once', f.model + ' could suggest “' + label + '” or skip the tap. It chose the label. AndroidQA rechecked the item, button position and cart before tapping.'],
+      ['Both carts now show ' + f.to, 'The tap worked in both versions. Now check whether the subtotal went up by ' + f.unit + '.'],
+      [failed ? 'Tap worked. Subtotal check failed.' : 'Tap worked. Subtotal check passed.']
     ][step];
     $('step-count').textContent = (step + 1) + ' of ' + stages.length;
     $('back-step').disabled = !step;
     if (step === last && document.activeElement === $('advance')) $('play-case').focus({preventScroll:true});
     $('advance').disabled = step === last;
-    $('try-case').hidden = step !== last;
+    $('inspect').classList.toggle('subtotal', step === last);
+    setEvidence(false);
+    $('see-strategies').hidden = $('try-case').hidden = step !== last;
     if (step === last) stopGuide();
     const panel = $('explanation');
-    panel.replaceChildren(element('h2', narrative[0]), element('p', narrative[1]));
+    const heading = element('h2', narrative[0]);
+    panel.replaceChildren(heading);
+    if (narrative[1]) panel.append(element('p', narrative[1]));
     const values = [
-      [['Starting quantity',2], ['Starting subtotal','$54.44']],
-      [['Original label','Increase'], ['Updated label',label]],
+      [['Starting quantity',f.from], ['Starting subtotal',f.start]],
+      [['Original label',f.original], ['Updated label',label]],
       [['Recorded proposal',label], ['Decision time',(candidate.selector.latency_ms / 1000).toFixed(2) + ' s']],
-      [['Original quantity',baseline.steps[1].observed.items.Gingerbread.quantity],
-       ['Updated quantity',result.observed.items.Gingerbread.quantity]],
+      [['Original quantity',baseline.steps[1].observed.items[f.product].quantity],
+       ['Updated quantity',result.observed.items[f.product].quantity]],
       [['Expected subtotal',expected],['Original subtotal',money(final(baseline))],['Updated subtotal',actual]]
     ][step];
     const checks = element('dl');
     for (const [key,value] of values) checks.append(element('dt',key),element('dd',value));
     if (step === last) {
       checks.className = failed ? 'difference' : 'match';
-      panel.append(element('strong', failed ? 'Tap worked. Price check failed.' : 'Tap worked. Price check passed.', failed ? 'fail' : 'pass'));
+      heading.className = failed ? 'fail' : 'pass';
     }
     panel.append(checks);
     if (step === 2) {
@@ -175,19 +198,21 @@
       panel.append(link);
     }
     const change = [
-      'Both builds match the starting cart. Two Gingerbread items at $4.99 each.',
-      'Accessibility label changed from Increase to ' + label + '. The icon stayed the same.',
+      'Both builds start with ' + f.from + ' × ' + f.product + ' at ' + f.unit + ' each.',
+      'Accessibility label changed from ' + f.original + ' to ' + label + '. The icon stayed the same.',
       'The original used the existing rule. The update needed a new button match and a second screen check.',
-      'Gingerbread increased from two to three on both builds.',
+      f.product + ' increased from ' + f.from + ' to ' + f.to + ' on both builds.',
       'Expected ' + expected + ' · Update ' + actual + ' · Difference ' + delta
     ][step];
     $('diff').replaceChildren(element('h3',change));
-    if (step === last) $('diff').append(math(result.expected.items));
+    if (step === last) $('diff').append(math(result.expected.items),
+      element('p', 'The updated cart showed ' + f.to + ' × ' + f.product +
+        '. On a second run, the subtotal check ' + trace.runs.repeat.status + '.'));
     $('events').replaceChildren(...[
       'The cart started with the expected items and prices.',
-      'The updated app had no button labeled Increase.',
+      'The updated app had no button labeled ' + f.original + '.',
       candidate.selector.model + ' selected ' + label + ' in ' + candidate.selector.latency_ms + ' ms. The runner rechecked the row and tapped once.',
-      'Quantity verified at three on both builds.',
+      'Quantity verified at ' + f.to + ' on both builds.',
       'Updated subtotal ' + actual + '. Independent check ' + candidate.status + '. Repeat ' + trace.runs.repeat.status + '.'
     ].slice(0,step+1).map(line => element('li',line)));
     $('proof-body').replaceChildren(...['baseline', 'candidate'].map(role => {
@@ -195,8 +220,8 @@
       const block = element('div');
       block.append(element('h3', role === 'baseline' ? 'Original' : 'Update'),
         element('p', 'APK SHA-256 ' + run.build_id),
-        element('p', step === 0 ? 'Open My Cart' : role === 'baseline' ? 'Rule matched Increase' : step === 1 ? 'Rule missed Increase' :
-          'Rule missed Increase. ' + run.selector.model + ' selected Add one. No retry.'),
+        element('p', step === 0 ? 'Open My Cart' : role === 'baseline' ? 'Rule matched ' + f.original : step === 1 ? 'Rule missed ' + f.original :
+          'Rule missed ' + f.original + '. ' + f.model + ' selected ' + label + '. Attempts ' + f.attempts + '.'),
         element('p', 'Frame SHA-256 ' + run.evidence[key].png_sha256),
         element('h4', 'Android UI hierarchy · Cart extract'));
       const list = element('ol');
@@ -212,7 +237,7 @@
           group.append(element('strong', text), children);
           list.append(group);
         } else {
-          const highlight = step === last ? node.label === 'Subtotal' : ['Increase','Add one'].includes(node.label);
+          const highlight = step === last ? node.label === 'Subtotal' : [f.original,label].includes(node.label);
           children.append(element('li', text, highlight ? 'target-node' : ''));
         }
       }
@@ -224,8 +249,6 @@
 
   function go(next) {
     step = next;
-    $('proof').hidden = true;
-    $('inspect').setAttribute('aria-expanded','false');
     history.replaceState(null, '', '#' + scenario + '/' + anchors[step]);
     $('link-note').textContent = '';
     renderStep();
@@ -247,19 +270,33 @@
   };
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopGuide(); });
   $('exports').ontoggle = () => { if ($('exports').open) stopGuide(); };
-  $('inspect').onclick = () => {
+  function setEvidence(expanded) {
+    $('proof').hidden = !expanded;
+    $('inspect').setAttribute('aria-expanded', String(expanded));
+    $('inspect').textContent = step === last
+      ? (expanded ? 'Hide the calculation' : 'See the calculation')
+      : (expanded ? 'Hide evidence' : 'Inspect evidence');
+  }
+  function openEvidence() {
     stopGuide();
     evidenceTab(0);
-    $('proof').hidden = false;
-    $('inspect').setAttribute('aria-expanded','true');
-    $('proof').focus();
+    $('proof').querySelector('h2').textContent = step === last ? 'How the subtotal adds up' : 'Step evidence';
+    setEvidence(true);
+    $('proof').focus({preventScroll:true});
     $('proof').scrollIntoView();
+  }
+  $('inspect').onclick = () => {
+    if (!$('proof').hidden) return closeEvidence();
+    if (step === last) history.replaceState(null, '', '#' + scenario + '/' + anchors[last] + '/evidence');
+    openEvidence();
   };
-  $('close-proof').onclick = () => {
-    $('proof').hidden = true;
-    $('inspect').setAttribute('aria-expanded','false');
-    $('inspect').focus();
-  };
+  function closeEvidence() {
+    setEvidence(false);
+    if (step === last) history.replaceState(null, '', '#' + scenario + '/' + anchors[last]);
+    $('inspect').focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }
+  $('close-proof').onclick = closeEvidence;
   $('share-case').onclick = async () => {
     try {
       await navigator.clipboard.writeText(location.href);
@@ -268,10 +305,11 @@
   };
   $('report-file').onclick = () => {
     const {baseline, candidate, repeat} = trace.runs;
-    const text = [cases[scenario], 'Recorded Android API ' + trace.api + ' · Jetsnack ' + trace.source,
+    const f = cartFacts(trace);
+    const text = [f.title, 'Recorded Android API ' + trace.api + ' · Jetsnack ' + trace.source,
       'Seeded subtotal defect ' + trace.seeded_subtotal_defect, 'Verdict ' + trace.verdict,
-      'Open the cart. Increase Gingerbread from two to three. Compare the subtotal before shipping.',
-      'Baseline rule Increase. Candidate recovered Add one using ' + candidate.selector.model + '.',
+      'Open the cart. Increase ' + f.product + ' from ' + f.from + ' to ' + f.to + '. Compare the subtotal before shipping.',
+      'Baseline rule ' + f.original + '. Candidate recovered ' + f.replacement + ' using ' + candidate.selector.model + '.',
       'Expected ' + money(candidate.steps[1].expected.subtotal_cents),
       ...[baseline, candidate, repeat].map((r, i) =>
         ['Baseline', 'Candidate', 'Repeat'][i] + ' ' + r.build_id + ' · ' + money(final(r)) + ' · ' + r.status)];
@@ -282,7 +320,7 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  async function openCase(name, index, ticket) {
+  async function openCase(name, index, ticket, evidence) {
     $('reader').hidden = $('proof').hidden = true;
     $('inspect').setAttribute('aria-expanded','false');
     $('review-message').textContent = 'Loading recorded evidence…';
@@ -295,22 +333,25 @@
       const file = '/cart-' + name + '.json';
       const data = await json(file);
       if (ticket !== version) return;
+      const facts = cartFacts(data);
       trace = data;
       scenario = name;
       step = index;
       view = 1;
       stopGuide();
-      $('story').textContent = cases[name];
+      $('story').textContent = facts.title;
+      document.title = facts.title + ' · AndroidQA';
       $('trace-file').href = file;
       renderStep();
       $('review-message').textContent = '';
       $('reader').hidden = false;
+      if (evidence && step === last) openEvidence();
     } catch {
       if (ticket === version) $('review-message').textContent = 'Evidence unavailable. Reload to retry or choose the other case.';
     }
   }
 
-  const labels = {rules: 'Exact rule', aliases: 'Aliases', openai: 'GPT-6 Luna'};
+  const labels = {rules: 'Exact rule', aliases: 'Aliases', openai: 'Model'};
   let records = [];
   function options(id, choices) {
     $(id).replaceChildren(...Object.entries(choices).map(([value, label]) => new Option(label, value)));
@@ -412,13 +453,18 @@
       : 'Recorded simulations across four settings tasks. Three normal runs and one injected failure per task and planner.';
     records = [];
     options('strategy', cart ? {'':'All strategies', rules:'Exact rule', aliases:'Aliases', openai:'Model choice'} : {'':'All strategies', rules:'Rules', llm:'Model planner'});
-    options('model', cart ? {'':'All models', none:'No model', openai:'GPT-6 Luna'} : {'':'All models', none:'No model', 'gpt-oss-20b':'GPT-OSS 20B','gpt-oss-120b':'GPT-OSS 120B'});
+    options('model', cart ? {'':'All models', none:'No model', openai:'Model'} : {'':'All models', none:'No model', 'gpt-oss-20b':'GPT-OSS 20B','gpt-oss-120b':'GPT-OSS 120B'});
     options('condition', cart ? {'':'All conditions', select:'Unique target', abstain:'Must abstain'} : {'':'All conditions', normal:'Normal', fault:'First switch fails'});
     try {
       const data = await json(cart ? '/choices.json' : '/comparisons.json');
       if (request !== benchmarkRequest) return;
       const result = [];
       if (cart) {
+        labels.openai = data[0].openai.served_model || data[0].openai.model;
+        $('model').lastChild.textContent = labels.openai;
+        const misses = data.filter(r => !r.expected && r.openai.outcome === 'wrong_selection');
+        $('choice-headline').textContent = labels.openai + ' made ' + misses.length + ' picks when it should have abstained.';
+        $('choice-example').textContent = 'A control must be a unique match. Inspect the recorded options and proposals below.';
         performanceTable(data);
         $('takeaway').hidden = false;
         for (const row of data) for (const method of Object.keys(labels)) {
@@ -457,32 +503,36 @@
     stopGuide();
     menu.open = false;
     const ticket = ++version;
-    const [name, index] = location.hash.slice(1).split('/');
-    const page = Object.hasOwn(cases, name) ? 'review' : ['benchmarks','playground'].includes(name) ? name :
+    const [name, index, detail] = location.hash.slice(1).split('/');
+    const page = Object.hasOwn(cases, name) ? 'review' : ['benchmarks','playground','strategies'].includes(name) ? name :
       ['lab','history','comparison','evaluation','trace-panel','result'].includes(name) ? 'settings' : 'cases';
-    for (const id of ['cases','review','benchmarks','settings','playground']) $(id).hidden = page !== id;
+    for (const id of ['cases','review','benchmarks','settings','playground','strategies']) $(id).hidden = page !== id;
     $('how').hidden = page !== 'cases';
+    const section = ['how', 'engineering', 'other-apps'].includes(name) ? $(name) : null;
+    const active = name === 'other-apps' ? name : page === 'settings' ? 'lab' : page === 'review' ? 'cases' : page;
     for (const a of document.querySelectorAll('.top nav a')) {
-      const active = page === 'settings' ? 'lab' : page === 'review' ? 'cases' : page;
       if (a.hash === '#' + active) a.setAttribute('aria-current','page');
       else a.removeAttribute('aria-current');
     }
     document.title = (Object.hasOwn(cases, name) ? cases[name] : page === 'benchmarks' ? 'Benchmarks' :
-      page === 'settings' ? 'Device lab' : page === 'playground' ? 'Playground' : 'Android regression testing') + ' · AndroidQA';
+      page === 'strategies' ? 'Strategy results' : page === 'settings' ? 'Device lab' : page === 'playground' ? 'Playground' : 'Android regression testing') + ' · AndroidQA';
     if (page !== 'benchmarks') benchmarkRequest++;
     if (page !== 'settings') pause();
-    if (ticket > 1) {
+    if (ticket > 1 && !section) {
       $(page).tabIndex = -1;
       $(page).focus({preventScroll:true});
     }
-    if (page === 'review') openCase(name, Math.max(0,anchors.indexOf(index)), ticket);
+    if (page === 'review') openCase(name, Math.max(0,anchors.indexOf(index)), ticket, detail === 'evidence');
+    if (page === 'strategies') showStrategies();
     if (page === 'playground') playground(index);
     if (page === 'benchmarks') {
       if (index === 'ambiguous') $('environment').value = 'cart';
       loadBench();
     }
-    if (name === 'how') $('how').scrollIntoView();
-    else if (page === 'settings' && name !== 'lab') $(name).scrollIntoView();
+    if (section) {
+      section.focus({preventScroll:true});
+      section.scrollIntoView();
+    } else if (page === 'settings' && name !== 'lab') $(name).scrollIntoView();
     else window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', route);

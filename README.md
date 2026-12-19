@@ -6,7 +6,7 @@ I changed a button in an Android shopping app from **Increase** to **Add one**. 
 
 I built AndroidQA to answer a question I kept coming back to. **Can a test recover from a UI change and still catch a bug in the app?**
 
-In the [recorded walkthrough](https://androidqa-rules-pilot.kpkanth7.workers.dev/#defect), the test finds the renamed button in both builds. One cart shows the expected **$59.43**. The other shows **$54.44**. Select **Inspect evidence** to compare the Android screens and see how the test calculated the difference.
+In the [recorded walkthrough](https://androidqa-rules-pilot.kpkanth7.workers.dev/#defect), the original test finds **Increase** and the cart shows the expected **$59.43**. On the updated build, AndroidQA recovers from the label change to **Add one** and catches a subtotal of **$54.44**. At the verdict, select **See the calculation** to check the price and quantity of each item.
 
 ## Architecture
 
@@ -14,9 +14,9 @@ In the [recorded walkthrough](https://androidqa-rules-pilot.kpkanth7.workers.dev
 
 ![The Android runner reads Jetsnack controls, asks OpenAI for help when a label changes, validates the tap and sends the observed cart to a verifier with independent prices and quantities.](docs/cart.svg)
 
-I run local builds of [Jetsnack](https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d/Jetsnack) on an Android 13 emulator. In the hybrid test, Python looks for an exact match first. If there are controls but no match, the model can pick one of three candidates or abstain. The [runner](src/qa_agents/android_pilot.py) checks the target and reads the screen again before tapping.
+I run local builds of [Jetsnack](https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d/Jetsnack) on an Android 13 emulator. In the walkthrough, Python checks the product and quantity controls first. The [recovery step](src/qa_agents/cart_recovery.py) gives the model one permitted replacement label to accept or decline. The [runner](src/qa_agents/run_cart.py) checks the cart and button again before tapping. In the [separate selector experiment](src/qa_agents/android_pilot.py), the model chooses among three candidates or abstains.
 
-I keep the expected answer out of the prompt. The [verifier](src/qa_agents/cart.py) calculates the subtotal in cents from a [test fixture](journeys/jetsnack.json) and compares it with the items, quantities and subtotal Android reports. A wrong price fails the test. A missing price leaves it **inconclusive**.
+The model never sees the expected subtotal. The [verifier](src/qa_agents/cart.py) calculates the subtotal in cents from a [test fixture](journeys/jetsnack.json) and compares it with the items, quantities and subtotal Android reports. A wrong price fails the test. A missing price leaves it **inconclusive**.
 
 ### What runs when you open the demo
 
@@ -28,7 +28,7 @@ The shopping walkthrough uses real emulator captures. For the [settings demo](ht
 
 ## What I measured
 
-I ran ten conditions three times per strategy, using scripted screens and real OpenAI decisions for the model-assisted runs. Nine trials per strategy contained a defect. A test that stopped before reaching the bug counted as a miss.
+In my first pilot I ran ten conditions three times per strategy, using scripted screens and real OpenAI decisions for the model-assisted runs. Nine trials per strategy contained a defect. A test that stopped before reaching the bug counted as a miss.
 
 | Strategy | Defects caught | Healthy runs passed | Model calls |
 | --- | ---: | ---: | ---: |
@@ -43,9 +43,21 @@ I also ran each strategy once on each of four Android builds. Both model-assiste
 
 [Scripted trials](evaluation/synthetic.jsonl) · [Android trials](evaluation/android.jsonl) · [Full results](evaluation/results.json)
 
+### Could the test just pick B?
+
+The correct button was B in every Android trial above. I [rotated the choices](evaluation/v2/protocol.json) so the target appeared equally often at A, B and C. The phone layout stayed the same.
+
+I recorded [12 fresh Android runs](evaluation/v2/android.jsonl) across four builds. Each time, the runner tapped the verified button. I scored six strategies against those same captures. Always picking B worked **4/12** times. Recognizing known labels like “Add one” worked **12/12**, so the hybrid needed zero model calls on these builds.
+
+On 36 scripted inputs with unfamiliar labels and ambiguous controls, the hybrid checked known labels first and asked the model only when none matched. It caught all 9 defect trials (three defects in three orders each) using 15 of the 36 [recorded responses](evaluation/v2/decisions.jsonl). The model alone caught the same defects, but it proposed a tap in all three orderings of a cart with two valid buttons. The hybrid stopped each time.
+
+[Compare all six strategies](evaluation/v2/results.json) · [Replay code](src/qa_agents/cart_pilot_v2.py)
+
+### Other apps
+
 I used a second shopping app, VintageX, to [test regressions](src/qa_agents/run_builds.py) including a cart that disappears after restart and an order confirmation that appears before checkout.
 
-I wanted to check a bug I hadn't introduced myself, too. I [reproduced a percentage bug](https://github.com/FossifyOrg/Calculator/issues/160) in Fossify Calculator 1.0.2 and checked the fix in 1.3.0. The [five recorded attempts](evaluation/fossify.jsonl) include one inconclusive run when the app stopped responding.
+I wanted to check a bug I hadn't introduced myself, too. I [reproduced a percentage bug](https://github.com/FossifyOrg/Calculator/issues/160) in Fossify Calculator 1.0.2 and checked the fix in 1.3.0. I recorded [four completed runs](evaluation/fossify.jsonl) across the two releases. One additional attempt was inconclusive when the app stopped responding.
 
 ## Run it locally
 
@@ -56,11 +68,12 @@ python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[dev]'
 python -m qa_agents.pilot_report
+python -m qa_agents.cart_pilot_v2
 python -m pytest -q
 python -m qa_agents.demo --rule-only
 ```
 
-Open [localhost:7860](http://localhost:7860/). The report replays recorded decisions and checks the published metrics. [GitHub Actions](.github/workflows/tests.yml) also runs the offline checks and saves the results and JUnit report for seven days.
+Open [localhost:7860](http://localhost:7860/). Both reports replay saved decisions and check the published metrics. [GitHub Actions](.github/workflows/tests.yml) also runs the offline checks and saves the results and JUnit report for seven days.
 
 <details>
 <summary>Reproduce the subtotal failure on Android 13</summary>

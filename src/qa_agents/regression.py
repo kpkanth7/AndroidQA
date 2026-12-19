@@ -132,7 +132,7 @@ def catalog_values(row, journey, get):
     return {"products": sorted(journey.expected)}, {"products": sorted(products)}
 
 
-def trial(folder, journey):
+def _load_trial(folder, journey):
     raw = json.loads((folder / "result.json").read_bytes())
     require(isinstance(raw, dict), "invalid_test")
     if raw.get("status") == "inconclusive" or raw.get("failure_kind"):
@@ -141,18 +141,34 @@ def trial(folder, journey):
     require((raw["api"], raw["locale"]) == (journey.api, journey.locale), "device_error")
     require(re.fullmatch("[a-f0-9]{64}", raw["build_id"]))
     require(isinstance(raw["image"], str) and raw["image"])
-    evidence = {}
+    return raw
 
-    def get(key):
-        return screen(folder, key, journey.package, evidence)
 
+def _checkpoints(raw, journey):
     if isinstance(journey, CartJourney):
-        keys, read = ("before", "after-1"), cart_values
-    elif isinstance(journey, CatalogJourney):
-        keys, read = ("interrupted", "retried"), catalog_values
+        return ("before", "after-1"), cart_values
+    if isinstance(journey, CatalogJourney):
         require(raw["requests"] == [{"declared": 6, "sent": 2}, {"declared": 6, "sent": 6}])
+        return ("interrupted", "retried"), catalog_values
+    return ("search", "added", "landscape", "portrait", "relaunched"), vintage_values
+
+
+def _read_step(row, journey, get, keys, read, index, actions):
+    key = row["checkpoint"]
+    require(index < len(keys))
+    name = key
+    if isinstance(journey, CartJourney) and index == 1:
+        # Extra actions may shift the frame number without changing the cart action.
+        require(key in {"after-1", f"after-{1 + actions}"})
+        name = "increase" if journey.action == "Increase" else "remove"
     else:
-        keys, read = ("search", "added", "landscape", "portrait", "relaunched"), vintage_values
+        require(key == keys[index])
+    expected, actual = read(row, journey, get)
+    return {"checkpoint": name, "frame": key, "expected": expected, "observed": actual}
+
+
+def _sequence(raw, journey, get):
+    keys, read = _checkpoints(raw, journey)
     steps = []
     actions = 0
     failed = False
@@ -168,62 +184,77 @@ def trial(folder, journey):
             timestamp = row["observed_ms"]
             require(type(timestamp) is int and timestamp > 0 and (not timestamps or timestamp > timestamps[-1]))
             timestamps.append(timestamp)
-        key = row["checkpoint"]
-        require(len(steps) < len(keys))
-        if isinstance(journey, CartJourney) and len(steps) == 1:
-            require(key in {"after-1", f"after-{1 + actions}"})
-        else:
-            require(key == keys[len(steps)])
-        expected, actual = read(row, journey, get)
-        failed = expected != actual
-        name = key
-        if isinstance(journey, CartJourney) and key != "before":
-            name = "increase" if journey.action == "Increase" else "remove"
-        steps.append({"checkpoint": name, "frame": key, "expected": expected, "observed": actual})
+        step = _read_step(row, journey, get, keys, read, len(steps), actions)
+        failed = step["expected"] != step["observed"]
+        steps.append(step)
     require(failed or len(steps) == len(keys))
     require(raw["status"] == ("failed" if failed else "passed"), "runner_error")
-    recovered = raw.get("recovered", False)
-    require(isinstance(recovered, bool))
+    return steps, actions, timestamps
+
+
+def _trial_identity(raw, timestamps, steps):
     identity = raw.get("run_id")
     if identity is not None:
         require(re.fullmatch("[0-9a-f]{32}", identity), "invalid_test")
     elif timestamps:
         require(len(timestamps) == len(steps))
         identity = tuple(timestamps)
+    return identity
+
+
+def _selector_decisions(raw):
+    decisions = raw["decisions"]
+    require(isinstance(decisions, list) and 1 <= len(decisions) <= MAX_ATTEMPTS)
+    source = raw.get("action_source")
+    require(source in ("fixture", "openai"))
+    model = "offline-v1" if source == "fixture" else "gpt-6-luna"
+    served = model
+    require(raw["model_calls"] == (0 if source == "fixture" else len(decisions)))
+    for index, decision in enumerate(decisions):
+        require(isinstance(decision, dict) and decision.get("retry") == index)
+        require(decision.get("provider") == source and decision.get("model") == model
+                and decision.get("prompt_revision") == PROMPT_REVISION)
+        if source == "openai":
+            if index == 0:
+                served = decision.get("served_model")
+                require(isinstance(served, str) and re.fullmatch(re.escape(model) + r"(-\d{4}-\d{2}-\d{2})?", served))
+            require(decision.get("served_model") == served)
+        if index < len(decisions) - 1:
+            require(decision.get("outcome") == "malformed")
+    return source, served, decisions
+
+
+def _selector_evidence(raw, journey, get, last_step, recovered):
+    source, served, decisions = _selector_decisions(raw)
+    decision = decisions[-1]
+    original, buttons = read_cart(get("before"))
+    refreshed, current = read_cart(get("replacement"))
+    button = buttons[journey.product][journey.action]
+    require(original == refreshed and current[journey.product][journey.action] == button)
+    require(button["label"] == "Add one")
+    require(decision.get("outcome") == "selected"
+            and decision.get("replacement") == button["label"])
+    require(recovered == (last_step["observed"]["items"] == last_step["expected"]["items"]))
+    return {"source": source, "model": served, "original": journey.action, "attempts": len(decisions),
+            "replacement": button["label"], "prompt_revision": PROMPT_REVISION}
+
+
+def trial(folder, journey):
+    raw = _load_trial(folder, journey)
+    evidence = {}
+
+    def get(key):
+        return screen(folder, key, journey.package, evidence)
+
+    steps, actions, timestamps = _sequence(raw, journey, get)
+    recovered = raw.get("recovered", False)
+    require(isinstance(recovered, bool))
+    identity = _trial_identity(raw, timestamps, steps)
     summary = {"build_id": raw["build_id"], "status": raw["status"], "steps": steps,
-               "recovered": recovered or (isinstance(journey, CatalogJourney) and not failed),
+               "recovered": recovered or (isinstance(journey, CatalogJourney) and raw["status"] == "passed"),
                "extra_actions": actions, "evidence": evidence}
     if isinstance(journey, CartJourney) and raw.get("decisions"):
-        decisions = raw["decisions"]
-        require(isinstance(decisions, list) and 1 <= len(decisions) <= MAX_ATTEMPTS)
-        source = raw.get("action_source")
-        require(source in ("fixture", "openai"))
-        model = "offline-v1" if source == "fixture" else "gpt-6-luna"
-        served = model
-        require(raw["model_calls"] == (0 if source == "fixture" else len(decisions)))
-        for index, decision in enumerate(decisions):
-            require(isinstance(decision, dict) and decision.get("retry") == index)
-            require(decision.get("provider") == source and decision.get("model") == model
-                    and decision.get("prompt_revision") == PROMPT_REVISION)
-            if source == "openai":
-                if index == 0:
-                    served = decision.get("served_model")
-                    require(isinstance(served, str) and re.fullmatch(re.escape(model) + r"(-\d{4}-\d{2}-\d{2})?", served))
-                require(decision.get("served_model") == served)
-            if index < len(decisions) - 1:
-                require(decision.get("outcome") == "malformed")
-        decision = decisions[-1]
-        original, buttons = read_cart(get("before"))
-        refreshed, current = read_cart(get("replacement"))
-        button = buttons[journey.product][journey.action]
-        require(original == refreshed and current[journey.product][journey.action] == button)
-        require(button["label"] == "Add one")
-        require(decision.get("outcome") == "selected"
-                and decision.get("replacement") == button["label"])
-        require(recovered == (steps[-1]["observed"]["items"] == steps[-1]["expected"]["items"]))
-        summary["selector"] = {"source": source, "model": served,
-                               "original": journey.action, "attempts": len(decisions),
-                               "replacement": button["label"], "prompt_revision": PROMPT_REVISION}
+        summary["selector"] = _selector_evidence(raw, journey, get, steps[-1], recovered)
     if isinstance(journey, CatalogJourney):
         summary["requests"] = raw["requests"]
     return summary, raw["image"], identity

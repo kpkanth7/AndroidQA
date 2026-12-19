@@ -149,6 +149,8 @@ def test_repeated_failures_exhaust_recovery_budget(monkeypatch, tmp_path, action
     assert [event["passed"] for event in events(records, "verify")] == [False] * 3
     assert [event["attempt"] for event in events(records, "replan")] == [1, 2]
     assert events(records, "run_metrics")[0]["replan_count"] == 2
+    from qa_agents.recheck import recheck
+    assert recheck(records)["current"]["status"] == "failed"
     assert events(records, "finish")[0]["reason"].startswith("Recovery budget exhausted.")
 
 

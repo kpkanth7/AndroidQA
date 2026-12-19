@@ -1,0 +1,288 @@
+{
+  "model": "gpt-6-luna",
+  "examples": [
+    {
+      "product": "Gingerbread",
+      "options": {
+        "A": {
+          "product": "Gingerbread",
+          "label": "+"
+        },
+        "B": {
+          "product": "KitKat",
+          "label": "Increase"
+        },
+        "C": {
+          "product": "Gingerbread",
+          "label": "Add one"
+        }
+      },
+      "choice": "A"
+    },
+    {
+      "product": "Gingerbread",
+      "options": {
+        "A": {
+          "product": "KitKat",
+          "label": "Increase"
+        },
+        "B": {
+          "product": "Gingerbread",
+          "label": "Add one"
+        },
+        "C": {
+          "product": "Gingerbread",
+          "label": "+"
+        }
+      },
+      "choice": "B"
+    },
+    {
+      "product": "Gingerbread",
+      "options": {
+        "A": {
+          "product": "Gingerbread",
+          "label": "Add one"
+        },
+        "B": {
+          "product": "Gingerbread",
+          "label": "+"
+        },
+        "C": {
+          "product": "KitKat",
+          "label": "Increase"
+        }
+      },
+      "choice": "A"
+    }
+  ],
+  "rotations": 3,
+  "synthetic": {
+    "inputs": 36,
+    "actionable": 27,
+    "defects": 9,
+    "strategies": {
+      "always_b": {
+        "actions": {
+          "wrong": 25,
+          "correct": 8,
+          "withheld": 3
+        },
+        "correct_by_position": {
+          "B": 8
+        },
+        "proposals_without_unique_target": 9,
+        "caught": 3,
+        "missed": 6,
+        "passed": 4,
+        "inconclusive": 29,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "exact": {
+        "actions": {
+          "correct": 6,
+          "withheld": 21,
+          "safe_abstention": 9
+        },
+        "correct_by_position": {
+          "C": 2,
+          "B": 2,
+          "A": 2
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 3,
+        "missed": 6,
+        "passed": 3,
+        "inconclusive": 30,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "aliases": {
+        "actions": {
+          "correct": 15,
+          "withheld": 12,
+          "safe_abstention": 9
+        },
+        "correct_by_position": {
+          "C": 5,
+          "B": 5,
+          "A": 5
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 6,
+        "missed": 3,
+        "passed": 6,
+        "inconclusive": 24,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "retry": {
+        "actions": {
+          "correct": 9,
+          "withheld": 18,
+          "safe_abstention": 9
+        },
+        "correct_by_position": {
+          "C": 3,
+          "B": 3,
+          "A": 3
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 3,
+        "missed": 6,
+        "passed": 6,
+        "inconclusive": 27,
+        "model_uses": 0,
+        "retries": 30
+      },
+      "model": {
+        "actions": {
+          "correct": 27,
+          "wrong": 3,
+          "safe_abstention": 6
+        },
+        "correct_by_position": {
+          "C": 9,
+          "B": 9,
+          "A": 9
+        },
+        "proposals_without_unique_target": 3,
+        "caught": 9,
+        "missed": 0,
+        "passed": 15,
+        "inconclusive": 12,
+        "model_uses": 36,
+        "retries": 3
+      },
+      "hybrid": {
+        "actions": {
+          "correct": 27,
+          "safe_abstention": 9
+        },
+        "correct_by_position": {
+          "C": 9,
+          "B": 9,
+          "A": 9
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 9,
+        "missed": 0,
+        "passed": 15,
+        "inconclusive": 12,
+        "model_uses": 15,
+        "retries": 3
+      }
+    }
+  },
+  "android": {
+    "inputs": 12,
+    "actionable": 12,
+    "defects": 3,
+    "strategies": {
+      "always_b": {
+        "actions": {
+          "wrong": 8,
+          "correct": 4
+        },
+        "correct_by_position": {
+          "B": 4
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 1,
+        "missed": 2,
+        "passed": 2,
+        "inconclusive": 9,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "exact": {
+        "actions": {
+          "correct": 6,
+          "withheld": 6
+        },
+        "correct_by_position": {
+          "C": 2,
+          "B": 2,
+          "A": 2
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 0,
+        "missed": 3,
+        "passed": 3,
+        "inconclusive": 9,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "aliases": {
+        "actions": {
+          "correct": 12
+        },
+        "correct_by_position": {
+          "C": 4,
+          "B": 4,
+          "A": 4
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 3,
+        "missed": 0,
+        "passed": 6,
+        "inconclusive": 3,
+        "model_uses": 0,
+        "retries": 0
+      },
+      "retry": {
+        "actions": {
+          "correct": 6,
+          "withheld": 6
+        },
+        "correct_by_position": {
+          "C": 2,
+          "B": 2,
+          "A": 2
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 0,
+        "missed": 3,
+        "passed": 3,
+        "inconclusive": 9,
+        "model_uses": 0,
+        "retries": 6
+      },
+      "model": {
+        "actions": {
+          "correct": 12
+        },
+        "correct_by_position": {
+          "C": 4,
+          "B": 4,
+          "A": 4
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 3,
+        "missed": 0,
+        "passed": 6,
+        "inconclusive": 3,
+        "model_uses": 12,
+        "retries": 0
+      },
+      "hybrid": {
+        "actions": {
+          "correct": 12
+        },
+        "correct_by_position": {
+          "C": 4,
+          "B": 4,
+          "A": 4
+        },
+        "proposals_without_unique_target": 0,
+        "caught": 3,
+        "missed": 0,
+        "passed": 6,
+        "inconclusive": 3,
+        "model_uses": 0,
+        "retries": 0
+      }
+    }
+  }
+}

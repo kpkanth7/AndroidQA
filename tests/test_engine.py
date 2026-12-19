@@ -86,3 +86,38 @@ def test_offline_recheck_rejects_a_missing_action_and_its_check():
     incomplete = [event for event in events if event["payload"].get("action_id") != 2]
     with pytest.raises(ValueError, match="out-of-order"):
         recheck(incomplete)
+
+
+def test_rejected_action_retry_and_rule_recovery_keep_one_ordered_trace():
+    from qa_agents.agents.planner import Planner
+    from qa_agents.utils.schemas import PlanStep
+
+    planner = Planner(cache_path=None)
+    planner.use_llm = True
+    histories = []
+
+    def choose(goal, observation, history):
+        histories.append(list(history))
+        if not history:
+            return PlanStep(id=99, intent="open_settings", description="Settings")
+        planner.last_action_rejection = "Action unavailable on this screen"
+        return None
+
+    planner.plan_next = choose
+    run = run_journey(SCENARIOS["wifi"], Executor(MockAndroidEnv("toggle")), planner=planner)
+    assert run.status == "passed"
+    assert len(histories) == 3
+    assert histories[2] == histories[1] + [{"feedback": planner.last_action_rejection}]
+    kinds = [row["event"] for row in run.events]
+    index = kinds.index("plan_rejection")
+    assert kinds[index:index + 4] == ["plan_rejection", "plan_rejection", "plan_fallback", "agent_message"]
+    plan = run.events[1]["payload"]
+    actions = [row["payload"] for row in run.events if row["event"] == "action"]
+    assert plan["source"] == "llm_with_rule_fallback"
+    assert [step["id"] for step in plan["steps"]] == list(range(1, len(actions) + 1))
+    assert [step["intent"] for step in plan["steps"]] == [action["intent"] for action in actions]
+    assert actions[-1]["attempt"] == 1
+    metrics = run.events[-1]["payload"]
+    assert metrics["role_call_counts"] == {
+        "planner": 5, "executor": len(actions), "verifier": len(actions), "supervisor": len(actions) + 1
+    }

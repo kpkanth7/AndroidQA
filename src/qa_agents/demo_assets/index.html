@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="/review.css">
   <script defer src="/app.js"></script>
   <script defer src="/experiments.js"></script>
+  <script defer src="/cart.js"></script>
+  <script defer src="/strategies.js"></script>
   <script defer src="/playground.js"></script>
   <script defer src="/review.js"></script>
 </head>
@@ -21,7 +23,9 @@
         <summary>More tests</summary>
         <div>
           <a href="#playground">Try a cart change<span>Choose a change and see how the test responds.</span></a>
-          <a href="#benchmarks">Compare results<span>See when rules and AI choose the wrong button.</span></a>
+          <a href="#strategies">Strategy results<span>Compare six ways to find the right button.</span></a>
+          <a href="#other-apps">Other Android apps<span>See a calculator bug across releases and a lost cart in VintageX.</span></a>
+          <a href="#benchmarks">Earlier benchmarks<span>Inspect individual button choices and settings simulations.</span></a>
           <a href="#lab">Android settings<span>Run the original Wi-Fi and Bluetooth simulations.</span></a>
         </div>
       </details>
@@ -32,29 +36,65 @@
     <section id="cases" class="spread" hidden>
       <div class="intro">
         <h1>One more item.<br>Same cart total?</h1>
-        <p>AndroidQA checks Android apps for bugs after an update. In this recorded test, a shopper adds a $4.99 item. The cart shows three instead of two, but the price stays the same.</p>
-        <div class="start-links"><a class="action-link" href="#defect">Walk through the test</a><a href="#defect/3">See the price check</a></div>
+        <p id="intro-copy">AndroidQA checks Android apps for bugs after an update. Loading the recorded cart…</p>
+        <div class="start-links"><a class="action-link" href="#defect">Walk through the test</a><a href="#defect/3/evidence">See the calculation</a></div>
+        <div class="intro-links">
+          <a class="study-link" href="#strategies">Where did AI actually help?</a>
+          <a href="#engineering">What I engineered</a>
+        </div>
         <div class="case-links">
-          <a href="#healthy"><strong>What if only the button changed?</strong><span>Compare with the version that gets the price right.</span></a>
+          <a href="#healthy"><strong>What if only the button changed?</strong><span>Compare with the version that gets the subtotal right.</span></a>
           <a href="#how"><strong>How does AndroidQA catch the bug?</strong><span>See how it checks the math after finding the button.</span></a>
         </div>
       </div>
       <figure class="plate cover">
-        <div class="device"><img loading="lazy" src="/cart-defect.png" alt="Jetsnack cart showing three Gingerbread items and a $54.44 subtotal" width="1080" height="2400"></div>
-        <div class="callout"><span>Subtotal check</span><div>Expected <b>$59.43</b></div><div>Observed <b>$54.44</b></div></div>
+        <div class="device"></div>
+        <div class="callout" hidden>
+          <span>Subtotal check</span>
+          <div>Expected <b></b></div>
+          <div>Observed <b></b></div>
+          <div class="gap">Difference <b></b></div>
+          <a href="#defect/3/evidence">See how I verified this</a>
+        </div>
         <figcaption>I added this pricing bug to Jetsnack, a sample shopping app.</figcaption>
       </figure>
     </section>
     <section id="how" hidden tabindex="-1">
       <h2>How AndroidQA checks a cart</h2>
-      <p>AI helps find a renamed button. Python checks the total using known prices. Choose a step to see how it works.</p>
+      <p>In this recording, the model could suggest one permitted label or skip the tap. Python checked the subtotal independently.</p>
       <div class="pipeline" role="group" aria-label="Testing pipeline">
-        <button>Read the screen</button><button>Find a control</button><button>Validate and tap</button><button>Check the price</button><button>Report the defect</button>
+        <button>Read the screen</button><button>Find a control</button><button>Validate and tap</button><button>Check the subtotal</button><button>Report the defect</button>
       </div>
       <div id="stage-info" aria-live="polite"></div>
-      <details><summary>What I built</summary>
-        <p>I extended a <a href="https://github.com/Himanshu200102/Multi-Agent-QA-System">Python QA scaffold</a> with Android emulator execution, bounded selector recovery, independent assertions, repeatable defect reports and comparative benchmarks. The shopping app is Google’s <a href="https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d/Jetsnack">Jetsnack sample</a>. These tests use local variants with deliberate changes.</p>
-      </details>
+      <section class="contribution" id="engineering" tabindex="-1" aria-labelledby="engineering-title">
+        <div>
+          <h2 id="engineering-title">What I engineered</h2>
+          <p>I extended a <a href="https://github.com/Himanshu200102/Multi-Agent-QA-System">Python QA scaffold</a> to run tests on an Android emulator. I used local builds of Google’s <a href="https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d/Jetsnack">Jetsnack</a> so I could change the button and the subtotal calculation separately.</p>
+        </div>
+        <dl>
+          <dt>Recover from a renamed button</dt>
+          <dd>I made the runner recheck the product, button position and cart before allowing a tap.</dd>
+          <dt>Catch a wrong subtotal</dt>
+          <dd>I wrote a verifier that adds up the expected items in cents. A missing subtotal leaves the test inconclusive.</dd>
+          <dt>Test whether AI helps</dt>
+          <dd>I rotated the choices so picking the same letter couldn’t win every time. <a href="#strategies">Compare six strategies</a></dd>
+          <dt>Reproduce a reported bug</dt>
+          <dd>I reproduced a percentage bug in Fossify Calculator 1.0.2 and verified the fix in 1.3.0. <a href="#other-apps">See the calculator results</a></dd>
+          <dt>Make results reproducible</dt>
+          <dd>I saved the screen evidence and model decisions so GitHub Actions can replay the checks without a device or an API key.</dd>
+          <dt>Limit live requests</dt>
+          <dd>I put both Groq buttons behind one daily counter on Cloudflare. If the counter is unavailable, the request stops before reaching Groq.</dd>
+        </dl>
+      </section>
+      <section class="beyond" id="other-apps" tabindex="-1" aria-labelledby="other-title">
+        <h2 id="other-title">Beyond the cart</h2>
+        <div>
+          <p>I reproduced a <a href="https://github.com/FossifyOrg/Calculator/issues/160">reported bug in Fossify Calculator</a>. After a percentage calculation and a tap on Clear, entering <strong>100 ×</strong> showed <strong>0 ×</strong> in version 1.0.2. Version 1.3.0 showed the expected <strong>100 ×</strong>.</p>
+          <p>This was a scripted check. Four runs completed. One more attempt was inconclusive when the app stopped responding.</p>
+          <a href="https://github.com/kpkanth7/AndroidQA/blob/main/evaluation/fossify.jsonl">View the four completed runs on GitHub</a>
+          <p>In a second shopping app, VintageX, I also <a href="https://github.com/kpkanth7/AndroidQA/blob/main/src/qa_agents/run_builds.py">tested a seeded defect</a> that emptied the cart after a restart.</p>
+        </div>
+      </section>
     </section>
     <section id="review" hidden>
       <div class="trail"><a href="#cases">Back to cart test</a><a id="other-case"></a></div>
@@ -62,16 +102,16 @@
       <div class="spread" id="reader" hidden>
         <article>
           <h1 id="story"></h1>
-          <p id="context"></p>
+          <p id="context">In this recording, AI could accept one suggested label or skip the tap. Python checked the button and the subtotal.</p>
           <div id="sequence" aria-label="Recorded steps" role="group">
-            <button>Cart</button><button>Button</button><button>Tap</button><button>Quantity</button><button>Price</button>
+            <button>Cart</button><button>Button</button><button>Tap</button><button>Quantity</button><button>Subtotal</button>
           </div>
           <div class="transport">
             <button id="back-step">Previous</button><button id="play-case">Play guide</button><button id="advance">Next</button>
             <span id="step-count"></span>
           </div>
           <div id="explanation" aria-live="polite" aria-atomic="true"></div>
-          <div class="actions"><button id="inspect" aria-controls="proof" aria-expanded="false">Inspect evidence</button><a id="try-case" href="#playground">Try another change</a></div>
+          <div class="actions"><button id="inspect" aria-controls="proof" aria-expanded="false">Inspect evidence</button><a id="try-case" href="#playground">Try another change</a><a hidden id="see-strategies" href="#strategies">Compare six strategies</a></div>
         </article>
         <div class="plate review-plate">
           <div id="builds" role="group" aria-label="Visible builds"><button>Original</button><button>Update</button><button>Side by side</button></div>
@@ -97,7 +137,7 @@
         <div>
           <h2>What changed in the app?</h2>
           <form id="variants">
-            <label><input type="checkbox" id="renamed" checked> Rename “Increase” to “Add one”</label>
+            <label><input type="checkbox" id="renamed" checked> <span id="rename-label">Rename the button</span></label>
             <label><input type="checkbox" id="undercharge" checked> Leave the subtotal unchanged</label>
             <label><input type="checkbox" id="missing"> Hide the subtotal after the tap</label>
             <label><input type="checkbox" id="exact"> Require the original label</label>
@@ -119,14 +159,47 @@
         </div>
       </section>
     </section>
+    <section id="strategies" hidden>
+      <h1>When does AI help?</h1>
+      <p class="study-intro">In the cart recording, AI saw one possible label. I later compared six ways to choose among three buttons or skip the tap. The hybrid checks known labels first and asks AI only if none match.</p>
+      <p id="strategy-status" role="status"></p>
+      <div id="strategy-content" hidden>
+        <div class="study">
+          <div>
+            <div id="study-switch" role="group" aria-label="Evidence source">
+              <button aria-pressed="true">Android captures</button><button aria-pressed="false">Scripted cases</button>
+            </div>
+            <div id="study-report" aria-live="polite"></div>
+          </div>
+          <aside id="ambiguity">
+            <h2>Which button would you tap?</h2>
+            <p id="example-task"></p>
+            <div id="example-buttons" role="group" aria-label="Choose a control"></div>
+            <div id="example-feedback" role="status"></div>
+            <button id="rotate-controls">Change order</button>
+            <span id="order-number"></span>
+          </aside>
+        </div>
+        <details id="study-method">
+          <summary>How it works</summary>
+          <ol>
+            <li><strong>Choose a control.</strong> The runner rotates the order of three choices. The Android screen stays in place. Exact matching looks for the original label. A retry reads the screen once more. Aliases also recognize known names for the same action.</li>
+            <li><strong>Check before tapping.</strong> The hybrid waits once for a delayed screen, uses a unique known label and stops if several match. It consults the model only when none match. Both model strategies share one recorded response per input.</li>
+            <li><strong>Verify the cart.</strong> For each Android capture the runner rechecked the control and tapped it once. All six strategies are scored against that evidence. A wrong choice cannot earn a pass. Missing prices stay inconclusive.</li>
+          </ol>
+          <p id="study-model"></p>
+          <div class="study-links"><a href="#engineering">What I engineered</a><a href="#how">Follow the cart check</a><a href="/strategies.json" download>Download results</a><a href="https://github.com/kpkanth7/AndroidQA/blob/main/src/qa_agents/cart.py">Cart verifier</a><a href="https://github.com/kpkanth7/AndroidQA/blob/main/src/qa_agents/cart_recovery.py">Control validation</a></div>
+        </details>
+      </div>
+    </section>
     <section id="benchmarks" hidden>
-      <h1>Compare test results</h1>
+      <h1>Earlier benchmarks</h1>
       <p id="scope-note"></p>
       <div id="takeaway">
-        <h2>GPT-6 Luna found every valid target and missed two chances to abstain.</h2>
+        <h2 id="choice-headline"></h2>
         <div id="performance"></div>
-        <p>In both orders of the ambiguous case, “Add one” and “+” were equally valid. The model chose “Add one” twice. A unique match is required.</p>
-        <a href="#benchmarks/ambiguous">Inspect both incorrect choices</a> <a href="#playground/ambiguous">Try it yourself</a>
+        <p id="choice-example"></p>
+        <a href="#benchmarks/ambiguous">Inspect the incorrect choices</a> <a href="#playground/ambiguous">Try it yourself</a>
       </div>
       <div class="filters">
         <label>Environment<select id="environment"><option value="cart">Cart choices</option><option value="settings">Settings</option></select></label>
@@ -215,4 +288,5 @@
     </section>
     </div>
   </main>
+  <footer class="author">Built by Pradhyumna Kasula <a href="https://github.com/kpkanth7">GitHub profile</a></footer>
 </body></html>

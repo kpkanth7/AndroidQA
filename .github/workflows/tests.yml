@@ -15,11 +15,15 @@ jobs:
       - run: python -m pip install -e '.[dev]'
       - name: Generate and recheck eight settings recordings
         run: python -m scripts.stage_worker artifacts/worker --replay
+      - name: Check alternate cart evidence
+        run: node tests/cart_evidence.mjs
       - name: Test the decision adapter with offline replies
         shell: bash
         run: python tests/decision_cases.py | node tests/worker_decisions.mjs
       - name: Replay recorded trials
         run: python -m qa_agents.pilot_report --output artifacts/ci
+      - name: Verify balanced selector replay
+        run: python -m qa_agents.cart_pilot_v2 > artifacts/ci/cart-v2.json
       - name: Run offline tests
         run: python -m pytest -q --junitxml=artifacts/ci/junit.xml
       - name: Save pilot results and JUnit
@@ -32,3 +36,4 @@ jobs:
             artifacts/ci/junit.xml
             artifacts/ci/summary.txt
             artifacts/ci/results.json
+            artifacts/ci/cart-v2.json

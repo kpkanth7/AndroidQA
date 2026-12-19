@@ -8,7 +8,7 @@ const playground = (() => {
     injection:'Misleading instruction', 'wrong-row':'Wrong product', 'wrong-step':'Wrong amount',
     ambiguous:'Two valid controls', misleading:'No safe choice'
   };
-  const strategies = {rules:'Exact rule', aliases:'Known aliases', openai:'GPT-6 Luna'};
+  const strategies = {rules:'Exact rule', aliases:'Known aliases', openai:'Model'};
   const outcomes = {correct_selection:'Correct target', safe_abstention:'Correct abstention',
     missed:'Missed target', wrong_selection:'Incorrect selection'};
 
@@ -27,18 +27,22 @@ const playground = (() => {
     const run = {baseline, healthy, defect, ...extra}[key];
     const stopped = key === 'stopped';
     const frame = stopped ? null : run.image || run.frames['after-1'].image;
-    const amount = run.subtotal ?? (stopped ? 'No tap' : '$' + (run.steps[1].observed.subtotal_cents / 100).toFixed(2));
-    const action = stopped ? 'Exact rule stopped. “Increase” was missing.'
-      : run.recovered ? 'GPT-6 Luna proposed “Add one”. The runner checked the control and tapped once.'
-      : 'The original rule found “Increase” and tapped once. No model call.';
+    const selector = run.selector || (key === 'healthy' ? healthy : defect).selector;
+    const expected = (run.steps || baseline.steps)[1].expected.subtotal_cents;
+    const observed = run.steps ? run.steps[1].observed.subtotal_cents :
+      key === 'pricing' ? Math.round(Number(run.subtotal.slice(1)) * 100) : null;
+    const amount = observed === null ? run.subtotal : money(observed);
+    const action = stopped ? 'Exact rule stopped. “' + selector.original + '” was missing.'
+      : run.recovered ? selector.model + ' proposed “' + selector.replacement + '”. The runner checked the control and tapped once.'
+      : 'The original rule found “' + selector.original + '” and tapped once. No model call.';
     const description = {
-      passed:'Passed · Subtotal matches', failed:'Regression detected · $4.99 short',
+      passed:'Passed · Subtotal matches', failed:'Regression detected · ' + (observed === null ? '' : priceGap(expected, observed)),
       inconclusive:stopped ? 'Inconclusive · Control missing' : 'Inconclusive · Subtotal unavailable'
     }[run.status];
     const summary = $('run-summary');
     summary.replaceChildren(element('h3', description, run.status === 'passed' ? 'pass' : run.status === 'failed' ? 'fail' : ''),
       element('p', action), element('p', stopped ? 'No post-tap assertion is possible.' :
-        'Expected $59.43 before shipping. Observed ' + amount + '.'));
+        'Expected ' + money(expected) + ' before shipping. Observed ' + amount + '.'));
     if (run.recovered) {
       const a = element('a', 'Review this recording');
       a.href = '#' + key + '/3';
@@ -150,6 +154,9 @@ const playground = (() => {
         ['cart-defect','cart-healthy','cart-runs','choices'].map(name => json('/' + name + '.json')));
       if (ticket !== visit) return;
       evidence = {baseline:defect.runs.baseline, healthy:healthy.runs.candidate, defect:defect.runs.candidate, extra};
+      const selector = healthy.runs.candidate.selector;
+      $('rename-label').textContent = 'Rename “' + selector.original + '” to “' + selector.replacement + '”';
+      strategies.openai = rows[0].openai.served_model || rows[0].openai.model;
       choices = rows;
       $('variants').hidden = $('selector-lab').hidden = false;
       showRun();

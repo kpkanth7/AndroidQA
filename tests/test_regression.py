@@ -246,3 +246,34 @@ def test_runner_crash_signal_requires_matching_app(monkeypatch, tmp_path):
         monkeypatch.setattr(device, "_run", lambda *args: xml.encode())
         with pytest.raises(EvidenceError, match=reason):
             device.observe(None, "Cart")
+
+
+@pytest.mark.parametrize("damage,cause", [
+    ("out_of_order", "missing_evidence"),
+    ("duplicate_time", "missing_evidence"),
+    ("partial_times", "missing_evidence"),
+    ("after_failure", "runner_error"),
+    ("incorrect_status", "runner_error"),
+    ("invalid_id", "invalid_test"),
+])
+def test_trial_rejection_preserves_cause_and_role(runs, damage, cause):
+    def edit(raw):
+        checks = raw["checks"]
+        for i, row in enumerate(checks, 1):
+            row["observed_ms"] = i
+        if damage == "out_of_order":
+            checks[1], checks[2] = checks[2], checks[1]
+        elif damage == "duplicate_time":
+            checks[1]["observed_ms"] = 1
+        elif damage == "partial_times":
+            del checks[-1]["observed_ms"]
+        elif damage == "after_failure":
+            checks.append({"event": "action", "status": "passed"})
+        elif damage == "incorrect_status":
+            raw["status"] = "passed"
+        else:
+            raw["run_id"] = "invalid"
+
+    change(runs[1], edit)
+    result = compare("lost-cart", runs)
+    assert (result["verdict"], result["blocked_at"], result["cause"]) == ("inconclusive", "candidate", cause)

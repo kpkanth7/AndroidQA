@@ -39,3 +39,32 @@ def test_public_choices_match_frozen_replay():
     for row, (_, options, _) in zip(rows, examples(), strict=True):
         row["options"] = options
     assert rows == json.loads((ASSETS / "choices.json").read_text())
+
+
+def test_strategy_asset_matches_verified_pilot():
+    from scripts.export_strategy_results import public_results
+
+    asset = "strategies.json"
+    assert asset in ASSET_TYPES
+    text = (ASSETS / asset).read_text()
+    assert json.loads(text) == public_results()
+    assert not any(field in text for field in ("at_utc", "usage", "sha256", "cost_usd", "build_id"))
+
+
+def test_public_strategy_takeaways_still_match_recordings():
+    """Revisit the highlighted tie and safe-skip copy when the experiment changes."""
+    data = json.loads((ASSETS / "strategies.json").read_text())
+    android = data["android"]
+    strategies = android["strategies"]
+    assert strategies["aliases"] == strategies["hybrid"]
+    assert strategies["hybrid"]["model_uses"] == 0
+    assert strategies["hybrid"]["actions"]["correct"] == android["inputs"]
+    assert android["defects"] == data["rotations"]
+
+    scripted = data["synthetic"]
+    hybrid = scripted["strategies"]["hybrid"]
+    assert hybrid["actions"]["safe_abstention"] == scripted["inputs"] - scripted["actionable"]
+    assert hybrid["caught"] == scripted["defects"]
+    for example in data["examples"]:
+        assert sum(option["product"] == example["product"] for option in example["options"].values()) == 2
+        assert example["choice"] in example["options"]
