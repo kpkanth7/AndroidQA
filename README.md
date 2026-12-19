@@ -1,6 +1,6 @@
 # AndroidQA
 
-[Live demo](https://android-qa-demo.onrender.com)
+[Live demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/)
 
 I built AndroidQA to explore whether an LLM could work through a small Android
 QA task, recover when an action failed, and prove that the task actually passed.
@@ -41,18 +41,17 @@ controlled evaluations; broader Android coverage is still future work.
 
 ## Try it
 
-The public demo runs simulated tasks with rules, including an optional temporary
-failure. Your latest 12 runs stay in the browser tab. Compare the selected task
+The [Android settings demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/#lab)
+replays verified Python simulations, including an optional temporary failure. Your latest 12 runs stay in the browser tab. Compare the selected task
 against measured Rules, GPT-OSS 20B, and GPT-OSS 120B runs with the same
 starting state and failure setting. Normal runs have three repetitions per
 planner. The separate injected-failure pilot has one per planner and task.
 
 During a rules playback, **Ask Groq for the next action** pauses the replay and
 runs one GPT-OSS 20B decision on a separate copy of the selected screen. This
-uses at most one provider request. A shared Upstash counter reserves each
-attempt before inference and caps the public demo at 24 per UTC day. Full
-public tests always use rules. Replaying results and comparing measurements
-use zero model calls. The free Render service can take a moment to wake up.
+uses at most one provider request. A SQLite-backed Durable Object on Cloudflare reserves
+each attempt before inference. Settings and cart share 24 attempts per UTC
+day. Replaying results and comparing measurements use zero model calls.
 
 To run it locally with Python 3.10 or newer:
 
@@ -64,6 +63,5 @@ python -m qa_agents.demo --rule-only
 ```
 
 Open `http://localhost:7860`. For local Groq experiments, configure `.env` using
-`.env.example` and start without `--rule-only`. To run the public one-action mode
-locally, configure the two Upstash REST variables and Groq in `.env`, then start with `--public-decisions`.
+`.env.example` and start without `--rule-only`.
 The CLI, benchmark runner, and emulator pilot save traces that distinguish verified success from LLM-only success.
