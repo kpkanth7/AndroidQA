@@ -1,67 +1,87 @@
 # AndroidQA
 
-[Live demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/)
+[Open the live demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/) · [See the $4.99 bug](https://androidqa-rules-pilot.kpkanth7.workers.dev/#defect/3) · [Try a different cart change](https://androidqa-rules-pilot.kpkanth7.workers.dev/#playground)
 
-I built AndroidQA to explore whether an LLM could work through a small Android
-QA task, recover when an action failed, and prove that the task actually passed.
-I developed it from an existing Python QA scaffold, adding observation-driven
-planning, independent verification, recovery, evaluation tooling, and emulator support.
+I changed a button in an Android shopping app from **Increase** to **Add one**. That broke my test. Then I introduced a second bug. The cart showed three Gingerbread items, but the subtotal still charged for two.
 
-## How it works
+I built AndroidQA to answer a question I kept coming back to. **Can a test recover from a UI change and still catch a bug in the app?**
 
-I kept four roles: **Planner** chooses the next action, **Executor** performs it,
-**Verifier** checks the observed result, and **Supervisor** decides whether to
-continue, recover, or fail. They run within one Python process. Only Planner
-optionally uses an LLM; the other roles use deterministic logic.
+In the [recorded walkthrough](https://androidqa-rules-pilot.kpkanth7.workers.dev/#defect), the test finds the renamed button in both builds. One cart shows the expected **$59.43**. The other shows **$54.44**. Select **Inspect evidence** to compare the Android screens and see how the test calculated the difference.
 
-The LLM sees the goal, current controls, and action history. Its actions must
-match the visible controls, and a run passes only when the independent verifier
-confirms the goal. Failed requests and rule fallbacks stay visible in the trace.
+## Architecture
 
-I started with simulated Wi-Fi, Bluetooth, dark mode, and camera permission
-tasks, then connected the same pipeline to a Pixel 6 Android 13 emulator through
-AndroidWorld. The emulator supports a Wi-Fi off/on cycle and Bluetooth on/off,
-with Android's reported state checked separately from the visible switch.
+### How I test the app
+
+![The Android runner reads Jetsnack controls, asks OpenAI for help when a label changes, validates the tap and sends the observed cart to a verifier with independent prices and quantities.](docs/cart.svg)
+
+I run local builds of [Jetsnack](https://github.com/android/compose-samples/tree/924e1b5587f54f1a8b48c39aee0f30c2f503f97d/Jetsnack) on an Android 13 emulator. In the hybrid test, Python looks for an exact match first. If there are controls but no match, the model can pick one of three candidates or abstain. The [runner](src/qa_agents/android_pilot.py) checks the target and reads the screen again before tapping.
+
+I keep the expected answer out of the prompt. The [verifier](src/qa_agents/cart.py) calculates the subtotal in cents from a [test fixture](journeys/jetsnack.json) and compares it with the items, quantities and subtotal Android reports. A wrong price fails the test. A missing price leaves it **inconclusive**.
+
+### What runs when you open the demo
+
+![Python packages verified traces for a Cloudflare Worker. The browser can replay them or request a live decision. The Worker reserves a SQLite quota slot before calling Groq.](docs/hosting.svg)
+
+The shopping walkthrough uses real emulator captures. For the [settings demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/#lab), I tried running Python on Workers Free. The eight simulations used 16–78 ms of CPU each against a 10 ms limit. I moved execution and verification to [build time](scripts/stage_worker.py). The [Worker](cloudflare/replay.mjs) served the same results in 0–1 ms of measured CPU per replay.
+
+**Ask Groq** makes one live decision on a fixed example. It never taps a device. Both live buttons share 24 attempts per UTC day. A SQLite-backed Durable Object [reserves each attempt](cloudflare/decisions.mjs) before the call. If the counter is unavailable, the call stops. You can still review the recorded cart cases.
 
 ## What I measured
 
-I compared rules with Groq GPT-OSS 20B and 120B planners on eight simulated
-scenarios, repeated three times per configuration.
+I ran ten conditions three times per strategy, using scripted screens and real OpenAI decisions for the model-assisted runs. Nine trials per strategy contained a defect. A test that stopped before reaching the bug counted as a miss.
 
-| Planner | Verified passes | LLM-only passes | Rule fallbacks |
+| Strategy | Defects caught | Healthy runs passed | Model calls |
 | --- | ---: | ---: | ---: |
-| Rules | 24/24 | — | — |
-| GPT-OSS 20B | 24/24 | 20/24 | 4/24 |
-| GPT-OSS 120B | 24/24 | 23/24 | 1/24 |
+| Exact label | 6/9 | 6/18 | 0 |
+| One retry | 6/9 | 12/18 | 0 |
+| Model on every run | 9/9 | 18/18 | 30 |
+| Exact label, then model | 9/9 | 18/18 | 9 |
 
-The separate emulator pilot passed 3/3 tasks: two with only LLM actions and one
-with rule fallback. I also verified recovery from interrupted Wi-Fi and
-Bluetooth actions. The test suite has 81 passing tests. These are small,
-controlled evaluations; broader Android coverage is still future work.
+On this one cart journey, the hybrid approach caught the same defects with **21 fewer model calls**. All four strategies withheld a pass when the subtotal was missing.
 
-## Try it
+I also ran each strategy once on each of four Android builds. Both model-assisted strategies caught the seeded undercharge. The other two stopped at the renamed button. That's a small emulator check, and the target stayed in the same position.
 
-The [Android settings demo](https://androidqa-rules-pilot.kpkanth7.workers.dev/#lab)
-replays verified Python simulations, including an optional temporary failure. Your latest 12 runs stay in the browser tab. Compare the selected task
-against measured Rules, GPT-OSS 20B, and GPT-OSS 120B runs with the same
-starting state and failure setting. Normal runs have three repetitions per
-planner. The separate injected-failure pilot has one per planner and task.
+[Scripted trials](evaluation/synthetic.jsonl) · [Android trials](evaluation/android.jsonl) · [Full results](evaluation/results.json)
 
-During a rules playback, **Ask Groq for the next action** pauses the replay and
-runs one GPT-OSS 20B decision on a separate copy of the selected screen. This
-uses at most one provider request. A SQLite-backed Durable Object on Cloudflare reserves
-each attempt before inference. Settings and cart share 24 attempts per UTC
-day. Replaying results and comparing measurements use zero model calls.
+I used a second shopping app, VintageX, to [test regressions](src/qa_agents/run_builds.py) including a cart that disappears after restart and an order confirmation that appears before checkout.
 
-To run it locally with Python 3.10 or newer:
+I wanted to check a bug I hadn't introduced myself, too. I [reproduced a percentage bug](https://github.com/FossifyOrg/Calculator/issues/160) in Fossify Calculator 1.0.2 and checked the fix in 1.3.0. The [five recorded attempts](evaluation/fossify.jsonl) include one inconclusive run when the app stopped responding.
+
+## Run it locally
+
+With Python 3.10 or newer, you can reproduce the results and open the walkthrough without an emulator or API key.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e '.[dev]'
+python -m pip install -e '.[dev]'
+python -m qa_agents.pilot_report
+python -m pytest -q
 python -m qa_agents.demo --rule-only
 ```
 
-Open `http://localhost:7860`. For local Groq experiments, configure `.env` using
-`.env.example` and start without `--rule-only`.
-The CLI, benchmark runner, and emulator pilot save traces that distinguish verified success from LLM-only success.
+Open [localhost:7860](http://localhost:7860/). The report replays recorded decisions and checks the published metrics. [GitHub Actions](.github/workflows/tests.yml) also runs the offline checks and saves the results and JUnit report for seven days.
+
+<details>
+<summary>Reproduce the subtotal failure on Android 13</summary>
+
+Use a disposable English (US) API 33 emulator with the Android SDK, Java and ADB installed. Set the serial to the one shown by `adb devices`. This installs two builds with the same app ID on that emulator.
+
+```bash
+export ANDROID_SERIAL=emulator-5562
+git clone --filter=blob:none --sparse https://github.com/android/compose-samples.git artifacts/shopping/compose-samples
+git -C artifacts/shopping/compose-samples sparse-checkout set Jetsnack
+git -C artifacts/shopping/compose-samples checkout --detach 924e1b5587f54f1a8b48c39aee0f30c2f503f97d
+python scripts/seed_jetsnack.py --renamed-subtotal
+(cd artifacts/shopping/compose-samples/Jetsnack && bash gradlew :app:assembleDebug)
+(cd artifacts/shopping/renamed-subtotal/Jetsnack && bash gradlew :app:assembleDebug)
+python -m qa_agents.regression_report renamed-subtotal --serial "$ANDROID_SERIAL"
+```
+
+The comparison runs the original build once and the changed build twice. It uses a fixed replacement choice so you can reproduce the failure offline after building the APKs. Expect exit code 1 for the subtotal regression.
+
+</details>
+
+## Credits
+
+I started with a [Python QA scaffold](https://github.com/Himanshu200102/Multi-Agent-QA-System) and added Android execution, selector recovery, independent checks and the evaluation you can replay here. The shopping defects are deliberate changes to local copies of the sample apps.

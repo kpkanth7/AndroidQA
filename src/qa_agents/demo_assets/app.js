@@ -19,9 +19,11 @@ let position = 0;
 let timer;
 let busy = false;
 let configured = false;
+let replayOnly = false;
+const replayNote = 'Recorded Python simulation · Replay uses no model calls';
 let activeRun;
 let decisionLimit = 0;
-let recording;
+const recordings = new Map();
 const images = new Map();
 
 function element(tag, value, className) {
@@ -100,13 +102,13 @@ function play() {
   }, steps[position].delay || 1550);
 }
 
-function start(sequence) {
+function start(sequence, autoplay = true) {
   pause();
   steps = sequence;
   position = 0;
   byId('controls').hidden = false;
   showStep();
-  if (!reducedMotion.matches) play();
+  if (autoplay && !reducedMotion.matches) play();
 }
 
 byId('play').onclick = () => timer === undefined ? play() : pause();
@@ -121,12 +123,12 @@ function preview() {
   byId('decision-panel').hidden = true;
   byId('controls').hidden = byId('result').hidden = byId('error').hidden = true;
   byId('goal').textContent = form.querySelector('input[name=scenario]:checked + span').textContent;
-  byId('run').textContent = 'Run ' + tasks[selectedTask()][0] + ' test';
-  byId('mode').textContent = 'Android simulation';
+  byId('run').textContent = (replayOnly ? 'Replay ' : 'Run ') + tasks[selectedTask()][0] + ' test';
+  byId('mode').textContent = replayOnly ? 'Recorded simulation' : 'Android simulation';
   byId('phase').textContent = 'Simulated phone';
-  byId('caption').textContent = 'Run the test to follow each action.';
+  byId('caption').textContent = replayOnly ? 'Play the recording to follow each action.' : 'Run the test to follow each action.';
   if (configured) {
-    byId('planner-note').textContent = byId('planner').value === 'llm'
+    byId('planner-note').textContent = replayOnly ? replayNote : byId('planner').value === 'llm'
       ? 'Live LLM planner · uses the server’s key' : 'Rule-based simulation · 0 model calls';
   }
   status('Ready');
@@ -168,7 +170,10 @@ function timeline(events, scenario) {
       add('Executor', caption, {changed});
     } else if (event === 'verify') {
       lastCheck = p;
-      if (!p.passed) {
+      if (p.status === 'unchecked') continue;
+      if (p.status === 'inconclusive') {
+        add('Verifier', 'Inconclusive. ' + p.reason);
+      } else if (!p.passed) {
         add('Verifier', 'Check failed. ' + p.reason);
       } else if (p.reason !== 'No specific rule') {
         const toggles = observation.ui_tree.toggles || {};
@@ -186,14 +191,14 @@ function timeline(events, scenario) {
       if (passed && lastCheck?.passed) {
         caption = tasks[scenario][1] + (recoveries ? ' Verified after ' + recoveries + (recoveries === 1 ? ' recovery.' : ' recoveries.') : ' Verified.');
       }
-      add('Supervisor', caption, {verdict: passed ? 'Passed' : 'Failed'});
+      add('Supervisor', caption, {verdict: passed ? 'Passed' : p.status === 'inconclusive' ? 'Inconclusive' : 'Failed'});
     }
   }
   return sequence;
 }
 
-function metrics(items) {
-  byId('metrics').replaceChildren(...items.map(([label, value]) => {
+function metrics(items, id = 'metrics') {
+  byId(id).replaceChildren(...items.map(([label, value]) => {
     const group = element('div');
     group.append(element('dt', label), element('dd', value));
     return group;
@@ -208,7 +213,7 @@ function renderRun(data, scenario, settings) {
   const client = get('run_metadata').clients[0];
   metrics([
     ['Planner', (sources[plan.source] || plan.source) + (client ? ' · ' + client.model : '')],
-    ['Runner duration', counts.end_to_end_latency_ms + ' ms'],
+    [data.replay ? 'Recorded duration' : 'Runner duration', counts.end_to_end_latency_ms + ' ms'],
     ['Role handoffs', counts.agent_message_count], ['Replans', counts.replan_count],
   ]);
   byId('trace').replaceChildren(...data.events.map(({event, payload}) => {
@@ -221,7 +226,7 @@ function renderRun(data, scenario, settings) {
   }));
   byId('report').textContent = data.report;
   byId('report-panel').hidden = false;
-  byId('mode').textContent = 'Simulation · Step-by-step playback';
+  byId('mode').textContent = data.replay ? 'Recorded Python simulation' : 'Simulation · Step-by-step playback';
   start(timeline(data.events, scenario));
 }
 
@@ -229,7 +234,8 @@ async function json(url, options) {
   const response = await fetch(url, options);
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new Error(data.error || 'Unable to load the demo. Try again.');
+    const error = new Error(data.error || 'Unable to load the demo. Try again.');
+    throw error;
   }
   return response.json();
 }
@@ -237,7 +243,7 @@ async function json(url, options) {
 function lock(value) {
   busy = value;
   byId('inputs').disabled = value;
-  byId('watch').disabled = value;
+  byId('watch').disabled = byId('watch-wifi').disabled = value;
   byId('run').disabled = value || !configured;
 }
 
@@ -258,7 +264,7 @@ form.onsubmit = async event => {
   preview();
   lock(true);
   status('Running');
-  byId('caption').textContent = 'Executing the selected test…';
+  byId('caption').textContent = replayOnly ? 'Loading the recording…' : 'Executing the selected test…';
   revealViewer();
   const scenario = selectedTask();
   try {
@@ -267,7 +273,9 @@ form.onsubmit = async event => {
     const entry = {scenario, planner: byId('planner').value, fault: byId('failure').checked, at: Date.now(), data};
     saveRun(entry);
     renderRun(data, scenario, entry);
-  } catch (error) { failure(error); }
+  } catch (error) {
+    failure(error);
+  }
   finally { lock(false); }
 };
 
@@ -275,45 +283,73 @@ function revealViewer() {
   if (matchMedia('(max-width: 740px)').matches) document.querySelector('.viewer').scrollIntoView({block: 'start'});
 }
 
-async function loadRecording() {
-  const data = await json('/bluetooth-session.json');
+async function loadRecording(task) {
+  if (recordings.has(task)) return recordings.get(task);
+  const data = await json('/' + task + '-session.json');
   await Promise.all(data.steps.map(async step => {
     const image = new Image();
     image.className = 'frame';
-    image.alt = 'Pixel 6 Bluetooth settings after ' + step.action + '. Bluetooth is on.';
+    image.alt = 'Pixel 6 · ' + step.action + '. ' + (task === 'wifi'
+      ? 'Wi-Fi is ' + (step.wifi_on ? 'on.' : 'off.') : 'Bluetooth is on.');
     image.src = step.image;
     await image.decode();
     images.set(step.image, image);
   }));
+  recordings.set(task, data);
   return data;
 }
 
-byId('watch').onclick = async () => {
+function wifiPlayback({steps, calls, verdict}) {
+  const sequence = steps.map((step, i) => ({
+    role: i < 2 ? 'Groq planner' : i === 5 ? 'Verifier' : 'Rule fallback',
+    image: step.image,
+    caption: (i === 5 ? 'Verified the full Wi-Fi cycle. Android reported on → off → on.'
+      : step.action + '. Wi-Fi is ' + (step.wifi_on ? 'on.' : 'off.')) +
+      (i < 2 ? ' Model response in ' + calls[i].latency_ms + ' ms.' : ''),
+    delay: 2600,
+  }));
+  sequence.splice(2, 0,
+    {role: 'Planner', image: steps[1].image, delay: 3300,
+      caption: calls[2].error_type + ' · The model returned an unusable action. Retrying once.'},
+    {role: 'Rule fallback', image: steps[1].image, delay: 3500,
+      caption: calls[3].error_type + ' · The provider rejected the retry. Rules took over from this screen.'});
+  sequence.at(-1).verdict = verdict;
+  return sequence;
+}
+
+byId('watch').onclick = () => watchRecording('bluetooth');
+byId('watch-wifi').onclick = () => watchRecording('wifi');
+
+async function watchRecording(task) {
   if (busy) return;
   preview();
   lock(true);
   byId('mode').textContent = 'Recorded Pixel 6 emulator · Android 13';
-  byId('goal').textContent = 'Turn Bluetooth on';
+  byId('goal').textContent = task === 'wifi' ? 'Turn Wi-Fi off and back on' : 'Turn Bluetooth on';
   byId('phase').textContent = 'Recorded session';
   byId('caption').textContent = 'Loading the emulator recording…';
   status('Loading');
   revealViewer();
   try {
-    recording ||= await loadRecording();
+    const recording = await loadRecording(task);
     const {model, provider, steps: recorded, duration_ms, handoffs, replans, verdict} = recording;
-    const sequence = recorded.map((s, i) => ({
+    const sequence = task === 'wifi' ? wifiPlayback(recording) : recorded.map((s, i) => ({
       role: 'Planner · recorded call ' + (i + 1), image: s.image,
       caption: s.action + '. ' + provider + ' / ' + model + ' · ' + s.latency_ms + ' ms. Android reports ' + s.manager_state + '.',
       delay: 2700,
     }));
-    sequence.push({image: recorded.at(-1).image, role: 'Verifier', caption: 'Bluetooth verified on. Android’s Bluetooth manager reports ON.', verdict});
-    metrics([['Planner', model], ['Recorded duration', duration_ms + ' ms'], ['Role handoffs', handoffs], ['Replans', replans]]);
-    byId('trace').replaceChildren(...recorded.map(s => element('li', s.action + ' · ' + s.latency_ms + ' ms · ' + s.verification)));
+    if (task === 'bluetooth') {
+      sequence.push({image: recorded.at(-1).image, role: 'Verifier', caption: 'Bluetooth verified on. Android’s Bluetooth manager reports ON.', verdict});
+    }
+    metrics([['Planner', model + (task === 'wifi' ? ' + rules' : '')], ['Recorded duration', duration_ms + ' ms'], ['Role handoffs', handoffs], ['Replans', replans]]);
+    const trace = task === 'wifi' ? sequence.map(s => s.role + ' · ' + s.caption)
+      : recorded.map(s => s.action + ' · ' + s.latency_ms + ' ms · ' + s.verification);
+    byId('trace').replaceChildren(...trace.map(line => element('li', line)));
     byId('report-panel').hidden = true;
     start(sequence);
   } catch (error) { failure(error); }
   finally { lock(false); }
-};
+}
 
 async function init() {
   preview();
@@ -322,10 +358,22 @@ async function init() {
     byId('planner-field').hidden = !config.planners.includes('llm');
     decisionLimit = config.decision_limit || 0;
     configured = true;
-    byId('planner-note').textContent = 'Rule-based simulation · 0 model calls';
+    replayOnly = config.replay === true;
+    if (replayOnly) {
+      document.querySelector('#lab .lead').textContent = 'Choose a settings task and watch how AndroidQA handled it. Python ran these eight simulations before publication. Your selection plays a saved result.';
+      document.querySelector('#more-tests a[href="#lab"] span').textContent = 'Replay the original Wi-Fi and Bluetooth simulations.';
+      document.querySelector('#history h2').textContent = 'Recently viewed tests';
+      document.querySelector('#settings a[href="#history"]').textContent = 'Recently viewed';
+      byId('history-note').textContent = 'Play a test to see it here.';
+      byId('run').textContent = 'Replay ' + tasks[selectedTask()][0] + ' test';
+      byId('mode').textContent = 'Recorded simulation';
+      byId('caption').textContent = 'Play the recording to follow each action.';
+    }
+    byId('planner-note').textContent = replayOnly ? replayNote : 'Rule-based simulation · 0 model calls';
     byId('run').disabled = busy;
   } catch {
     byId('planner-note').textContent = 'Simulation unavailable. Reload to retry or watch the recording.';
   }
 }
+
 init();

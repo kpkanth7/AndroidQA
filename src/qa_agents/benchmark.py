@@ -12,13 +12,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .mock_contracts import SCENARIOS
 
-SCENARIOS = {
-    "wifi": "Toggle Wi-Fi off and on",
-    "bluetooth": "Turn Bluetooth on",
-    "dark_mode": "Enable dark mode",
-    "camera_permission": "Allow camera permission",
-}
 DEFAULT_SUITE = "canonical-v1"
 _CANONICAL_CASES = {scenario: (goal, {}) for scenario, goal in SCENARIOS.items()}
 SUITES = {
@@ -58,6 +53,7 @@ def _summarize(results: list[dict[str, Any]], repeats: int, llm_planner: bool, *
         "repeats_per_scenario": repeats,
         "scenario_count": len(SUITES[suite]),
         "run_count": count,
+        "inconclusive_count": sum(row.get("status") == "inconclusive" for row in results),
         "success_rate": sum(row["success"] for row in results) / count,
         "median_end_to_end_latency_ms": statistics.median(latencies) if latencies else None,
         "p50_end_to_end_latency_ms": statistics.median(latencies) if latencies else None,
@@ -155,6 +151,7 @@ def main() -> int:
                 "scenario": scenario,
                 "goal": goal,
                 "repeat": repeat,
+                "status": finish.get("status", "error"),
                 "success": exit_code == 0 and finish.get("status") == "passed",
                 "exit_code": exit_code,
                 "finish_reason": finish_reason,

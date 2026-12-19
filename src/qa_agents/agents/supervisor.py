@@ -9,7 +9,7 @@ class Supervisor(Agent):
         self.llm = LLMClient(model=model) if use_llm else None
 
     def recovery_decision(self, verification: Verification, replans_remaining: int) -> str:
-        if verification.passed:
+        if verification.status in {"passed", "unchecked"}:
             return "continue"
         if verification.need_replan and replans_remaining > 0:
             return "replan"

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "source": "bde944376d1d0aec87491d625ee2db20aa17b9c6",
+  "package": "com.example.vintagehaven",
+  "api": 33,
+  "locale": "en-US",
+  "product_ids": [2, 3],
+  "expected": ["POLAROID 80S", "ONYX WOOD CHAIR"],
+  "excluded": "HAND WATCH OLD",
+  "max_retries": 1
+}

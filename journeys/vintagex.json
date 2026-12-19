@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "source": "bde944376d1d0aec87491d625ee2db20aa17b9c6",
+  "package": "com.example.vintagehaven",
+  "api": 33,
+  "locale": "en-US",
+  "unrelated_product": "HAND WATCH OLD",
+  "query": "Polaroid",
+  "product": "POLAROID 80S",
+  "unit_dollars": 15990,
+  "quantity": 1,
+  "max_retries": 0
+}

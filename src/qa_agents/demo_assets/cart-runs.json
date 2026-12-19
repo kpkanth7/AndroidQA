@@ -1,0 +1,20 @@
+{
+  "pricing": {
+    "status": "failed",
+    "build_id": "0a3e15eb5bff556bb356f5dde2ecc18cd9307f9e96d47767a79d4fb86f254bfa",
+    "image": "cart-pricing.png",
+    "sha256": "2914a0fc6a2d2644ca36c9a22cead15e4cd32885d4043359c526eae35c81fd20",
+    "subtotal": "$54.44"
+  },
+  "hidden": {
+    "status": "inconclusive",
+    "build_id": "19cbf0a135ee61e866700ec8cff6d7fba2055ef4a613fca3a37643bdcc041230",
+    "image": "cart-hidden.png",
+    "sha256": "720b42e911a5af2c26113140e836310dcfb86a8ff14d7648992b9be9a13e3001",
+    "subtotal": "Unavailable"
+  },
+  "stopped": {
+    "status": "inconclusive",
+    "build_id": "7e3f98f90a0a78297275d523ac074db29d1d4bf6862bee5113eb8ecf122ce45e"
+  }
+}

@@ -95,6 +95,11 @@ def test_rule_only_rejects_llm_even_with_credentials_and_runs_recovery(monkeypat
         assert response.status == 200
         assert json.loads(response.read()) == {"environment": "mock", "planners": ["rule"]}
 
+        conn.request("POST", "/api/decision", json.dumps({"scenario": "wifi", "inject_failure": True, "completed": 0}))
+        response = conn.getresponse()
+        assert response.status == 403
+        response.read()
+
         with monkeypatch.context() as patch:
             def unexpected_run(*args, **kwargs):
                 raise AssertionError("Disabled LLM must not start a runner")

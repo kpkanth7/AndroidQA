@@ -44,7 +44,8 @@ input { accent-color: var(--blue); width: 17px; height: 17px; margin: 0; flex: n
 #planner-note { margin: 18px 0 7px; }
 .primary { border: 0; border-radius: 7px; padding: 12px 20px; width: 100%; background: var(--blue); color: white; font-weight: 650; }
 .primary:hover:enabled { background: #293e98; }
-.recording { background: none; color: var(--blue); font-weight: 600; font-size: 14px; border: 0; padding: 12px 0; }
+.recordings { display: grid; justify-items: start; gap: 4px; margin-top: 10px; }
+.recording { background: none; color: var(--blue); font-weight: 600; font-size: 14px; border: 0; padding: 6px 0; }
 .recording span { margin-right: 5px; }
 .viewer { background: #e7ebf6; border-radius: 18px; overflow: hidden; min-width: 0; }
 .viewer-head { display: flex; justify-content: space-between; align-items: start; gap: 12px; padding: 21px 24px 0; }
@@ -52,6 +53,7 @@ input { accent-color: var(--blue); width: 17px; height: 17px; margin: 0; flex: n
 #goal { font-size: clamp(19px,2vw,26px); margin-top: 3px; }
 #status { background: #fff9; color: #465375; border-radius: 6px; padding: 4px 9px; font-size: 12px; white-space: nowrap; }
 #status[data-state="passed"] { color: #165d40; background: #d6f3e6; }
+#status[data-state="inconclusive"] { color: #77420b; background: #fff0cc; }
 #status[data-state="failed"], #error { color: #8b3121; }
 .stage { display: grid; place-items: center; padding: 20px; }
 .phone { width: 196px; aspect-ratio: 9/18.8; background: #20273a; border: 2px solid #5b6072; border-radius: 29px; padding: 5px; box-shadow: 0 12px 19px -10px #354a749c; }
@@ -100,7 +102,7 @@ th:first-child { text-align: left; }
   .setup { display: contents; }
   .setup h1 { margin-bottom: -12px; }
   .lead { margin: 0; }
-  .recording { grid-row: 5; justify-self: start; padding: 0; }
+  .recordings { grid-row: 5; margin: 0; }
   .viewer { grid-row: 4; }
   .viewer-head, .playhead { padding-inline: 16px; }
   .stage { padding: 13px; }

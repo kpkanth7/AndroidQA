@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",
+  "package": "com.example.jetsnack",
+  "api": 33,
+  "locale": "en-US",
+  "cart": [
+    {"product": "Gingerbread", "unit_cents": 499, "quantity": 2},
+    {"product": "Ice Cream Sandwich", "unit_cents": 1299, "quantity": 3},
+    {"product": "KitKat", "unit_cents": 549, "quantity": 1}
+  ],
+  "action": "Increase",
+  "product": "Gingerbread",
+  "changes": 5,
+  "max_retries": 1
+}

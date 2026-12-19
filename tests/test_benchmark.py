@@ -81,9 +81,10 @@ def test_summary_distinguishes_success_fallback_and_missing_metrics():
     results = [row(True, "llm", 10, 4, 0, 3, 0),
                row(True, "llm_with_rule_fallback", 20, 6, 1, 2, 1),
                row(False, "llm", 30, 5, 0, 4, 0),
-               row(False, None, None, None, None, 0, 0)]
+               dict(row(False, None, None, None, None, 0, 0), status="inconclusive")]
     summary = _summarize(results, repeats=1, llm_planner=True)
 
+    assert summary["inconclusive_count"] == 1
     assert summary["success_rate"] == .5
     assert summary["llm_plan_acceptance_rate"] == .5
     assert summary["llm_only_success_rate"] == .25

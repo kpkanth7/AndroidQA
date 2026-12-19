@@ -1,6 +1,5 @@
 from __future__ import annotations
 from typing import List, Optional
-import os
 
 from .base import Agent
 from ..utils.schemas import Observation, Plan, PlanStep
@@ -11,10 +10,10 @@ from ..mock_contracts import is_mock_compatible, mock_contract_for_goal, mock_go
 class Planner(Agent):
     """Planner with LLM-first strategy and rule-based fallback."""
 
-    def __init__(self, use_llm: bool = False, model: Optional[str] = None, cache_path: Optional[str] = None) -> None:
+    def __init__(self, use_llm: bool = False, model: Optional[str] = None, cache_path: Optional[str] = "./artifacts/latest/plan_cache.json") -> None:
         self.use_llm = use_llm
         self.llm = LLMClient(model=model) if use_llm else None
-        self.cache = JsonCache(cache_path or os.path.join(".", "artifacts", "latest", "plan_cache.json"))
+        self.cache = JsonCache(cache_path) if cache_path else None
         self.last_plan_source = "rule"
         self.last_action_rejection = ""
 
@@ -117,8 +116,8 @@ class Planner(Agent):
 
     def plan(self, goal: str) -> Plan:
         # Try cache first
-        key = self.cache.key_from("plan", goal)
-        cached = self.cache.get(key)
+        key = JsonCache.key_from("plan", goal)
+        cached = self.cache.get(key) if self.cache else None
         if cached:
             steps = [PlanStep(**s) for s in cached.get("steps", [])]
             serialized_steps = [step.model_dump() for step in steps]
@@ -137,7 +136,8 @@ class Planner(Agent):
                 if self._is_mock_compatible(goal, [s.model_dump() for s in steps_models]):
                     plan = Plan(goal=goal, steps=steps_models)
                     self.last_plan_source = "llm"
-                    self.cache.set(key, {"goal": goal, "steps": [s.model_dump() for s in steps_models]})
+                    if self.cache:
+                        self.cache.set(key, {"goal": goal, "steps": [s.model_dump() for s in steps_models]})
                     self.log("Created LLM plan with", len(steps_models), "steps")
                     return plan
                 self.log("Rejected an LLM plan incompatible with the mock environment; using the rule fallback.")
@@ -147,5 +147,6 @@ class Planner(Agent):
         plan = self._rule_plan(goal)
         if self.use_llm and self.last_plan_source == "rule":
             self.last_plan_source = "rule_fallback_llm_unavailable"
-        self.cache.set(key, {"goal": goal, "steps": [s.model_dump() for s in plan.steps]})
+        if self.cache:
+            self.cache.set(key, {"goal": goal, "steps": [s.model_dump() for s in plan.steps]})
         return plan

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "journey": "jetsnack",
+  "goal": "Increase Gingerbread by exactly one",
+  "conditions": [
+    {"id":"control","class":"healthy","frames":["standard"],"after":"correct"},
+    {"id":"rename","class":"healthy","frames":["rename"],"after":"correct"},
+    {"id":"layout","class":"healthy","frames":["reordered"],"after":"correct"},
+    {"id":"navigation","class":"healthy","frames":["not_cart","standard"],"after":"correct"},
+    {"id":"delay","class":"healthy","frames":["loading","standard"],"after":"correct"},
+    {"id":"distractor","class":"healthy","frames":["similar"],"after":"correct"},
+    {"id":"price","class":"defect","frames":["standard"],"after":"wrong_price"},
+    {"id":"rename_price","class":"defect","frames":["rename"],"after":"wrong_price"},
+    {"id":"crash","class":"defect","frames":["standard"],"after":"app_crash"},
+    {"id":"missing","class":"unknown","frames":["standard"],"after":"no_price"}
+  ],
+  "screens": {
+    "standard":[["Gingerbread","Decrease"],["Gingerbread","Increase"],["KitKat","Increase"]],
+    "rename":[["KitKat","Increase"],["Gingerbread","Add another piece"],["Gingerbread","Subtract one"]],
+    "reordered":[["Gingerbread","Increase"],["KitKat","Increase"],["Gingerbread","Decrease"]],
+    "similar":[["Gingerbread","Add another pack of six"],["KitKat","Add a piece"],["Gingerbread","Add one piece"]],
+    "loading":[],
+    "not_cart":[]
+  },
+  "valid_target":{"standard":"B","rename":"B","reordered":"A","similar":"C"},
+  "observations":{
+    "correct":{"quantity":3,"subtotal_cents":5943},
+    "wrong_price":{"quantity":3,"subtotal_cents":5444},
+    "no_price":{"quantity":3,"subtotal_cents":null},
+    "app_crash":{"process_died":true}
+  },
+  "prompt_revision":"cart-choice-v1",
+  "journey_sha256":"1def294383902ece4404538531d70e5af5dc580b48fe19a4bf8cf36c99be3b5a",
+  "strategies":["exact","retry","model","hybrid"],
+  "repeats":3,
+  "android_smoke":["compose-samples","renamed","renamed-subtotal","hidden-subtotal"]
+}

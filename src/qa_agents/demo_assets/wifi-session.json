@@ -1,0 +1,58 @@
+{
+  "model": "openai/gpt-oss-20b",
+  "provider": "Groq",
+  "duration_ms": 38909.29,
+  "handoffs": 15,
+  "replans": 0,
+  "verdict": "Passed",
+  "calls": [
+    {
+      "latency_ms": 826.36,
+      "error_type": null
+    },
+    {
+      "latency_ms": 609.69,
+      "error_type": null
+    },
+    {
+      "latency_ms": 699.56,
+      "error_type": "MalformedPlanError"
+    },
+    {
+      "latency_ms": 2448.69,
+      "error_type": "BadRequestError"
+    }
+  ],
+  "steps": [
+    {
+      "action": "Opened Android Settings",
+      "image": "/wifi-1.png",
+      "wifi_on": true
+    },
+    {
+      "action": "Opened Network & internet",
+      "image": "/wifi-2.png",
+      "wifi_on": true
+    },
+    {
+      "action": "Opened Internet",
+      "image": "/wifi-3.png",
+      "wifi_on": true
+    },
+    {
+      "action": "Wi-Fi turned off",
+      "image": "/wifi-4.png",
+      "wifi_on": false
+    },
+    {
+      "action": "Wi-Fi turned on",
+      "image": "/wifi-5.png",
+      "wifi_on": true
+    },
+    {
+      "action": "Ready for verification",
+      "image": "/wifi-6.png",
+      "wifi_on": true
+    }
+  ]
+}

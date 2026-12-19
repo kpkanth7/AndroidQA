@@ -6,6 +6,14 @@ from dataclasses import dataclass
 from typing import Any
 
 
+SCENARIOS = {
+    "wifi": "Toggle Wi-Fi off and on",
+    "bluetooth": "Turn Bluetooth on",
+    "dark_mode": "Enable dark mode",
+    "camera_permission": "Allow camera permission",
+}
+
+
 def _normalize(text: str) -> str:
     return text.lower().replace("‑", "-").replace("–", "-").replace("—", "-")
 

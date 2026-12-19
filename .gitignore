@@ -1,4 +1,4 @@
-﻿# --- Python cache & build ---
+# --- Python cache & build ---
 __pycache__/
 *.py[cod]
 *.pyd
@@ -36,6 +36,9 @@ Thumbs.db
 # --- Generated QA run output ---
 artifacts/
 frames/
+/logs/
+/artifact-*.zip
+/.archify/
 
 # --- Local project notes ---
 todo/

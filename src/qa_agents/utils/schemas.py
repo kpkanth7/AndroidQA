@@ -1,5 +1,5 @@
 from __future__ import annotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, computed_field
 from typing import List, Literal, Optional, Dict, Any
 
 class PlanStep(BaseModel):
@@ -30,9 +30,14 @@ class ActionResult(BaseModel):
     bug: Optional[str] = None
 
 class Verification(BaseModel):
-    passed: bool
+    status: Literal["passed", "failed", "inconclusive", "unchecked"]
     reason: str
     need_replan: bool = False
+
+    @computed_field
+    @property
+    def passed(self) -> bool:
+        return self.status == "passed"
 
 class LogRecord(BaseModel):
     event: Literal["run_metadata","run_metrics","agent_message","llm","plan","plan_rejection","plan_fallback","action","verify","replan","finish"]

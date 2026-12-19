@@ -1,0 +1,1138 @@
+{
+  "source": "924e1b5587f54f1a8b48c39aee0f30c2f503f97d",
+  "api": 33,
+  "locale": "en-US",
+  "verdict": "passed",
+  "runs": {
+    "baseline": {
+      "build_id": "e2287ce1c24eca58368bf12722afcd5bb18a42aadcfd259051025f09770acaa0",
+      "status": "passed",
+      "steps": [
+        {
+          "checkpoint": "before",
+          "frame": "before",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          }
+        },
+        {
+          "checkpoint": "increase",
+          "frame": "after-1",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          }
+        }
+      ],
+      "recovered": false,
+      "extra_actions": 0,
+      "evidence": {
+        "home": {
+          "png_sha256": "21c1f6b5a55dd8b3f32c1a6eb2df44e99ac0695239e7d1d5f1ca0325ead2cc1e",
+          "xml_sha256": "f076f8db465d5ee49eb88b5831d31ad99a4f4193b685e4c38b2f0cc4e6d5f810"
+        },
+        "before": {
+          "png_sha256": "eb61bd63d455908364c309fea60fa853c86bae920f95e1d284a26abd1b97dfb9",
+          "xml_sha256": "28e1af9ccd6daa1c02171386e3383b74f06d518b3f9ad4d854fa9c44da6029d4"
+        },
+        "after-1": {
+          "png_sha256": "fa87730482b94935ee25caf83af052e9622d4a826a4486347b0adeed3f131ab0",
+          "xml_sha256": "5d76e608c456e9c5c667c2ccf1c2a879a98081468c8d3d752cba1e2af7b95305"
+        }
+      },
+      "frames": {
+        "before": {
+          "image": "cart-original.png",
+          "nodes": [
+            {
+              "label": "Gingerbread",
+              "x": 608,
+              "y": 490,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 517,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 605,
+              "actionable": true
+            },
+            {
+              "label": "$4.99",
+              "x": 515,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "2",
+              "x": 907,
+              "y": 682
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "Ice Cream Sandwich",
+              "x": 608,
+              "y": 840,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 867,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 955,
+              "actionable": true
+            },
+            {
+              "label": "$12.99",
+              "x": 515,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 1032
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "KitKat",
+              "x": 608,
+              "y": 1190,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 1217,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 1305,
+              "actionable": true
+            },
+            {
+              "label": "$5.49",
+              "x": 515,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "1",
+              "x": 907,
+              "y": 1382
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "Summary",
+              "x": 194,
+              "y": 1546
+            },
+            {
+              "label": "Subtotal",
+              "x": 148,
+              "y": 1644
+            },
+            {
+              "label": "$54.44",
+              "x": 951,
+              "y": 1644
+            }
+          ]
+        },
+        "after-1": {
+          "image": "cart-baseline.png",
+          "nodes": [
+            {
+              "label": "Gingerbread",
+              "x": 608,
+              "y": 490,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 517,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 605,
+              "actionable": true
+            },
+            {
+              "label": "$4.99",
+              "x": 515,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 682
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "Ice Cream Sandwich",
+              "x": 608,
+              "y": 840,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 867,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 955,
+              "actionable": true
+            },
+            {
+              "label": "$12.99",
+              "x": 515,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 1032
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "KitKat",
+              "x": 608,
+              "y": 1190,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 1217,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 1305,
+              "actionable": true
+            },
+            {
+              "label": "$5.49",
+              "x": 515,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "1",
+              "x": 907,
+              "y": 1382
+            },
+            {
+              "label": "Increase",
+              "x": 985,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "Summary",
+              "x": 194,
+              "y": 1546
+            },
+            {
+              "label": "Subtotal",
+              "x": 148,
+              "y": 1644
+            },
+            {
+              "label": "$59.43",
+              "x": 949,
+              "y": 1644
+            }
+          ]
+        }
+      }
+    },
+    "candidate": {
+      "build_id": "7e3f98f90a0a78297275d523ac074db29d1d4bf6862bee5113eb8ecf122ce45e",
+      "status": "passed",
+      "steps": [
+        {
+          "checkpoint": "before",
+          "frame": "before",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          }
+        },
+        {
+          "checkpoint": "increase",
+          "frame": "after-1",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          }
+        }
+      ],
+      "recovered": true,
+      "extra_actions": 0,
+      "evidence": {
+        "home": {
+          "png_sha256": "ce28ffc3e916359da56ac117a14e9ca609c7f571ff261882ee541abccacf5e12",
+          "xml_sha256": "f076f8db465d5ee49eb88b5831d31ad99a4f4193b685e4c38b2f0cc4e6d5f810"
+        },
+        "before": {
+          "png_sha256": "a700a4c8ee1d4b880b52ae0c84fbe30321a2ce633adcc27552de9b21341106cf",
+          "xml_sha256": "4ee22fa9c387485fce53ee24799ba20ca18895038897ac3a84e41f82c21131d7"
+        },
+        "after-1": {
+          "png_sha256": "aa8767b261032328708d37e065d7675fbcc317beca06654ae51132cecbf28377",
+          "xml_sha256": "c47a711562e95b511ef9991545d1b84fb034022744d33d35f92a93b16d272478"
+        },
+        "replacement": {
+          "png_sha256": "a700a4c8ee1d4b880b52ae0c84fbe30321a2ce633adcc27552de9b21341106cf",
+          "xml_sha256": "4ee22fa9c387485fce53ee24799ba20ca18895038897ac3a84e41f82c21131d7"
+        }
+      },
+      "selector": {
+        "source": "openai",
+        "model": "gpt-6-luna",
+        "original": "Increase",
+        "attempts": 1,
+        "replacement": "Add one",
+        "prompt_revision": "cart-selector-v1",
+        "latency_ms": 1663.44
+      },
+      "frames": {
+        "before": {
+          "image": "cart-renamed.png",
+          "nodes": [
+            {
+              "label": "Gingerbread",
+              "x": 608,
+              "y": 490,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 517,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 605,
+              "actionable": true
+            },
+            {
+              "label": "$4.99",
+              "x": 515,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "2",
+              "x": 907,
+              "y": 682
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "Ice Cream Sandwich",
+              "x": 608,
+              "y": 840,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 867,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 955,
+              "actionable": true
+            },
+            {
+              "label": "$12.99",
+              "x": 515,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 1032
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "KitKat",
+              "x": 608,
+              "y": 1190,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 1217,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 1305,
+              "actionable": true
+            },
+            {
+              "label": "$5.49",
+              "x": 515,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "1",
+              "x": 907,
+              "y": 1382
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "Summary",
+              "x": 194,
+              "y": 1546
+            },
+            {
+              "label": "Subtotal",
+              "x": 148,
+              "y": 1644
+            },
+            {
+              "label": "$54.44",
+              "x": 951,
+              "y": 1644
+            }
+          ]
+        },
+        "after-1": {
+          "image": "cart-healthy.png",
+          "nodes": [
+            {
+              "label": "Gingerbread",
+              "x": 608,
+              "y": 490,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 517,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 605,
+              "actionable": true
+            },
+            {
+              "label": "$4.99",
+              "x": 515,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 682
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "Ice Cream Sandwich",
+              "x": 608,
+              "y": 840,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 867,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 955,
+              "actionable": true
+            },
+            {
+              "label": "$12.99",
+              "x": 515,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 1032
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "KitKat",
+              "x": 608,
+              "y": 1190,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 1217,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 1305,
+              "actionable": true
+            },
+            {
+              "label": "$5.49",
+              "x": 515,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "1",
+              "x": 907,
+              "y": 1382
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "Summary",
+              "x": 194,
+              "y": 1546
+            },
+            {
+              "label": "Subtotal",
+              "x": 148,
+              "y": 1644
+            },
+            {
+              "label": "$59.43",
+              "x": 949,
+              "y": 1644
+            }
+          ]
+        },
+        "replacement": {
+          "image": "cart-renamed.png",
+          "nodes": [
+            {
+              "label": "Gingerbread",
+              "x": 608,
+              "y": 490,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 517,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 605,
+              "actionable": true
+            },
+            {
+              "label": "$4.99",
+              "x": 515,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 683,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "2",
+              "x": 907,
+              "y": 682
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 682,
+              "actionable": true
+            },
+            {
+              "label": "Ice Cream Sandwich",
+              "x": 608,
+              "y": 840,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 867,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 955,
+              "actionable": true
+            },
+            {
+              "label": "$12.99",
+              "x": 515,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1033,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "3",
+              "x": 907,
+              "y": 1032
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1032,
+              "actionable": true
+            },
+            {
+              "label": "KitKat",
+              "x": 608,
+              "y": 1190,
+              "actionable": true
+            },
+            {
+              "label": "Remove item",
+              "x": 954,
+              "y": 1217,
+              "actionable": true
+            },
+            {
+              "label": "A tag line",
+              "x": 460,
+              "y": 1305,
+              "actionable": true
+            },
+            {
+              "label": "$5.49",
+              "x": 515,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Qty",
+              "x": 742,
+              "y": 1383,
+              "actionable": true
+            },
+            {
+              "label": "Decrease",
+              "x": 859,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "1",
+              "x": 907,
+              "y": 1382
+            },
+            {
+              "label": "Add one",
+              "x": 985,
+              "y": 1382,
+              "actionable": true
+            },
+            {
+              "label": "Summary",
+              "x": 194,
+              "y": 1546
+            },
+            {
+              "label": "Subtotal",
+              "x": 148,
+              "y": 1644
+            },
+            {
+              "label": "$54.44",
+              "x": 951,
+              "y": 1644
+            }
+          ]
+        }
+      }
+    },
+    "repeat": {
+      "build_id": "7e3f98f90a0a78297275d523ac074db29d1d4bf6862bee5113eb8ecf122ce45e",
+      "status": "passed",
+      "steps": [
+        {
+          "checkpoint": "before",
+          "frame": "before",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 2,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5444
+          }
+        },
+        {
+          "checkpoint": "increase",
+          "frame": "after-1",
+          "expected": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          },
+          "observed": {
+            "items": {
+              "Gingerbread": {
+                "quantity": 3,
+                "unit_cents": 499
+              },
+              "Ice Cream Sandwich": {
+                "quantity": 3,
+                "unit_cents": 1299
+              },
+              "KitKat": {
+                "quantity": 1,
+                "unit_cents": 549
+              }
+            },
+            "subtotal_cents": 5943
+          }
+        }
+      ],
+      "recovered": true,
+      "extra_actions": 0,
+      "evidence": {
+        "home": {
+          "png_sha256": "ce28ffc3e916359da56ac117a14e9ca609c7f571ff261882ee541abccacf5e12",
+          "xml_sha256": "f076f8db465d5ee49eb88b5831d31ad99a4f4193b685e4c38b2f0cc4e6d5f810"
+        },
+        "before": {
+          "png_sha256": "a700a4c8ee1d4b880b52ae0c84fbe30321a2ce633adcc27552de9b21341106cf",
+          "xml_sha256": "4ee22fa9c387485fce53ee24799ba20ca18895038897ac3a84e41f82c21131d7"
+        },
+        "after-1": {
+          "png_sha256": "aa8767b261032328708d37e065d7675fbcc317beca06654ae51132cecbf28377",
+          "xml_sha256": "c47a711562e95b511ef9991545d1b84fb034022744d33d35f92a93b16d272478"
+        },
+        "replacement": {
+          "png_sha256": "a700a4c8ee1d4b880b52ae0c84fbe30321a2ce633adcc27552de9b21341106cf",
+          "xml_sha256": "4ee22fa9c387485fce53ee24799ba20ca18895038897ac3a84e41f82c21131d7"
+        }
+      },
+      "selector": {
+        "source": "openai",
+        "model": "gpt-6-luna",
+        "original": "Increase",
+        "attempts": 1,
+        "replacement": "Add one",
+        "prompt_revision": "cart-selector-v1"
+      }
+    }
+  },
+  "recording": "Jetsnack emulator",
+  "seeded_subtotal_defect": false
+}

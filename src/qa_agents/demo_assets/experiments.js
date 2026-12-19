@@ -28,12 +28,17 @@ function saveRun(entry) {
 
 function drawHistory() {
   if (!recent.length) return;
-  byId('history-note').textContent = 'Latest 12 tests in this tab. Open a result to inspect or replay it.';
-  byId('run-list').replaceChildren(...recent.map(entry => {
+  const task = byId('history-task').value, verdict = byId('history-status').value;
+  const filtered = recent.filter(r => (!task || task === r.scenario) &&
+    (!verdict || runPayload(r, 'finish').status === verdict));
+  byId('history-note').textContent = filtered.length
+    ? 'Showing ' + filtered.length + ' of ' + recent.length + ' recent tests in this tab. Select one to replay.'
+    : 'No runs match these filters.';
+  byId('run-list').replaceChildren(...filtered.map(entry => {
     const row = element('div', null, 'history-row');
     const meta = runPayload(entry, 'run_metrics');
     const source = runPayload(entry, 'plan').source;
-    const title = tasks[entry.scenario][0] + ' · ' + (entry.fault ? 'First switch fails' : 'Normal run');
+    const title = (entry.data.replay ? 'Replay · ' : '') + tasks[entry.scenario][0] + ' · ' + (entry.fault ? 'First switch fails' : 'Normal run');
     const button = element('button', title);
     button.onclick = () => {
       if (busy) return;
@@ -148,7 +153,7 @@ byId('ask').onclick = async () => {
     const toggles = Object.entries(result.after.ui_tree.toggles || {}).map(([k,v])=>k + (v ? ' on' : ' off'));
     output.textContent = label + actionLabel(result.action) + '. ' + result.message +
       '. Resulting screen: ' + result.after.screen + (toggles.length ? ' (' + toggles.join(', ') + ')' : '') +
-      '. Step check: ' + result.check.reason + '. Goal ' + (result.goal_check.passed ? 'met.' : 'still pending.');
+      '. Step check: ' + result.check.reason + '. Goal ' + (result.goal_check.status === 'inconclusive' ? 'inconclusive.' : result.goal_check.passed ? 'met.' : 'still pending.');
   } catch (error) {
     if (entry === activeRun && steps[position] === step) output.textContent = error.message;
   } finally {
@@ -156,5 +161,7 @@ byId('ask').onclick = async () => {
     byId('ask').disabled = false;
   }
 };
+for (const [key, [title]] of Object.entries(tasks)) byId('history-task').add(new Option(title, key));
+byId('history-task').onchange = byId('history-status').onchange = drawHistory;
 drawHistory();
 showComparisons();
